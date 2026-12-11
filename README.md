@@ -88,3 +88,18 @@ Build the website:
 cd client
 npm run build
 ```
+
+## Deploy with Vercel
+
+This repository uses two Vercel services: `client` for the website and `server` for the API. The website calls the API on the same domain at `/api/v1`, so the browser does not need a private service binding.
+
+1. Import this repository in Vercel with the repository root as the project root.
+2. Add these environment variables to the Vercel project:
+   - `MONGO_URI`: a hosted MongoDB connection string that Vercel can reach.
+   - `JWT_ACCESS_SECRET`: a new, long random secret.
+   - `JWT_REFRESH_SECRET`: a different new, long random secret.
+3. Deploy. Vercel sends `/api/*` and `/uploads/*` to the API, and all other paths to the website.
+
+For local Vercel routing, use a Vercel CLI release that supports Services and run `vercel dev --local` from the repository root. The Services feature is currently in beta on Vercel. The CLI installed in this workspace (54.14.2) does not understand service-target rewrites, so local Vercel routing still needs verification with a newer compatible CLI.
+
+**File upload limit:** Profile, bus, and incident images currently save to the server's local disk. Vercel server files are not durable between runs, and `express.static()` does not serve files on Vercel. Set up durable object storage, such as Vercel Blob, before relying on image uploads in production.
