@@ -7,19 +7,12 @@
     },
     "server": {
       "root": "server",
-      "framework": "express",
-      "entrypoint": "src/server.js"
+      "framework": "express"
     }
   },
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": {
-        "service": "server"
-      }
-    },
-    {
-      "source": "/uploads/(.*)",
       "destination": {
         "service": "server"
       }
