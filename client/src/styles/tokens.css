@@ -2,33 +2,33 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  /* Tracko-Inspired Clean Daylight Surfaces */
-  --bg-canvas: #ffffff;
-  --bg-band: #f2f5fb;
+  /* Calm daylight surfaces with clear, low-glare contrast */
+  --bg-canvas: #f7f9f7;
+  --bg-band: #edf3f0;
   --bg-surface: #ffffff;
   --bg-solid: #ffffff;
-  --bg-low: #f8f9fc;
-  --bg-raised: #f2f5fb;
-  --bg-container: #e6ecf5;
-  --bg-high: #d5dfed;
-  --bg-table-head: #f2f5fb;
-  --bg-table-hover: #f8f9fc;
-  --topbar-bg: rgba(255, 255, 255, 0.94);
+  --bg-low: #f3f7f5;
+  --bg-raised: #eaf1ed;
+  --bg-container: #e0eae5;
+  --bg-high: #cfddd6;
+  --bg-table-head: #edf3f0;
+  --bg-table-hover: #f3f7f5;
+  --topbar-bg: rgba(247, 249, 247, 0.94);
   --input-bg: #ffffff;
   --input-focus-bg: #ffffff;
   --backdrop-bg: rgba(37, 55, 63, 0.45);
   --telemetry-bg: #1c2833;
   --telemetry-muted: #94a3b8;
 
-  /* Slate-Navy Ink (12.38:1 on white) */
-  --text-primary: #25373f;
-  --text-secondary: #4a5b65;
-  --text-muted: #596973;
-  --outline: #687882;
-  --outline-variant: rgba(37, 55, 63, 0.1);
+  /* Deep evergreen ink keeps body text easy to read */
+  --text-primary: #203632;
+  --text-secondary: #455e58;
+  --text-muted: #596e68;
+  --outline: #657b75;
+  --outline-variant: rgba(32, 54, 50, 0.12);
   --border-hover: rgba(13, 125, 123, 0.35);
   --border-hairline: 1px solid var(--outline-variant);
-  --border-control: 1px solid #8a99a4;
+  --border-control: 1px solid #879b94;
 
   /* Tracko Signature Dual Accents: Niagara Teal + Coral Bittersweet */
   --primary: #0d7d7b;
@@ -72,12 +72,12 @@
   --danger-btn-hover: #a62626;
   --danger-btn-text: #ffffff;
 
-  --shadow-sm: 0 2px 6px rgba(37, 55, 63, 0.05);
-  --shadow-md: 0 10px 30px rgba(37, 55, 63, 0.08);
-  --shadow-modal: 0 22px 48px rgba(37, 55, 63, 0.18);
+  --shadow-sm: 0 2px 6px rgba(32, 54, 50, 0.05);
+  --shadow-md: 0 10px 30px rgba(32, 54, 50, 0.09);
+  --shadow-modal: 0 22px 48px rgba(32, 54, 50, 0.18);
 
-  --skeleton-base: #e6ecf5;
-  --skeleton-shine: #f2f5fb;
+  --skeleton-base: #e0eae5;
+  --skeleton-shine: #f3f7f5;
 
   --font-display: 'Rubik', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: 'Rubik', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -112,7 +112,7 @@
   --primary-ink: #0a6664;
   --primary-border: rgba(13, 125, 123, 0.3);
   --on-primary: #ffffff;
-  --role-header-bg: #f4fbfb;
+  --role-header-bg: #f0f8f5;
 }
 
 [data-role='driver'] {
@@ -122,7 +122,7 @@
   --primary-ink: #7c2d12;
   --primary-border: rgba(194, 65, 12, 0.3);
   --on-primary: #ffffff;
-  --role-header-bg: #fff9f5;
+  --role-header-bg: #fff8f1;
 }
 
 [data-role='admin'],
@@ -133,7 +133,7 @@
   --primary-ink: #1e3a8a;
   --primary-border: rgba(30, 64, 175, 0.3);
   --on-primary: #ffffff;
-  --role-header-bg: #f4f8ff;
+  --role-header-bg: #f3f6fc;
 }
 
 /* Dark Mode — Tracko Charcoal + Teal & Coral (WCAG 2.2 AA Verified) */

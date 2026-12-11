@@ -11,14 +11,15 @@ export function ThemeToggle({ showLabel = false, className = '' }) {
       onClick={toggleTheme}
       aria-label={label}
       title={label}
-      className={['btn', 'btn-ghost', showLabel ? '' : 'icon-btn', className].filter(Boolean).join(' ')}
+      aria-pressed={isDark}
+      className={['btn', 'btn-ghost', showLabel ? 'theme-toggle--labeled' : 'icon-btn', className].filter(Boolean).join(' ')}
     >
       {isDark ? (
         <Sun size={18} strokeWidth={1.75} aria-hidden="true" />
       ) : (
         <Moon size={18} strokeWidth={1.75} aria-hidden="true" />
       )}
-      {showLabel ? <span>{isDark ? 'Light' : 'Dark'}</span> : null}
+      {showLabel ? <span className="theme-toggle__label">{isDark ? 'Light mode' : 'Dark mode'}</span> : null}
     </button>
   );
 }

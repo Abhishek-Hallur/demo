@@ -135,7 +135,7 @@ export function AppShell() {
           </div>
 
           <div className="topbar-actions">
-            <ThemeToggle />
+            <ThemeToggle showLabel />
 
             <NavLink
               to="/notifications"

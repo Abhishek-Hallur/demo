@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   Bell,
@@ -8,14 +7,11 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Compass,
   Layers,
   MapPin,
   Navigation,
   School,
   ShieldCheck,
-  Smartphone,
-  Users
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ThemeToggle } from '../components/ThemeToggle.jsx';
@@ -59,9 +55,7 @@ const PROCESS_STEPS = [
     title: 'Know the bus route',
     points: [
       'School-assigned bus and route',
-      'Pickup and drop-off stops',
-      'See route details in your account',
-      'Know the stops for each day'
+      'Pickup and drop-off stops in your account'
     ]
   },
   {
@@ -70,10 +64,8 @@ const PROCESS_STEPS = [
     color: '#000000',
     title: 'Follow the bus',
     points: [
-      'Live bus location while in transit',
-      'Expected time at each stop',
-      'Morning and afternoon journeys',
-      'Updates for your children'
+      'Live bus location and stop arrival time',
+      'Morning and afternoon journey updates'
     ]
   },
   {
@@ -82,10 +74,8 @@ const PROCESS_STEPS = [
     color: '#ffffff',
     title: 'Get pickup updates',
     points: [
-      'The driver marks when children get on',
-      'Get an alert at drop-off',
-      'See when a child is absent',
-      'Updates go to your phone'
+      'Know when your child boards or gets off',
+      'Receive updates from the school'
     ]
   },
   {
@@ -94,10 +84,8 @@ const PROCESS_STEPS = [
     color: '#ffffff',
     title: 'Stay updated',
     points: [
-      'Get delay and route-change alerts',
-      'Read important school bus updates',
-      'Contact the transport office',
-      'Use your phone or computer'
+      'Get delay and route change alerts',
+      'Contact the school transport office'
     ]
   }
 ];
@@ -119,11 +107,9 @@ const STAKEHOLDER_BENEFITS = [
     checkColor: 'var(--niagara)',
     items: [
       'Manage buses, routes, and stops',
-      'See bus trips in one place',
       'Record pickup and drop-off',
-      'Tell families about delays',
-      'Answer transport questions',
-      'Help keep every trip safe'
+      'Share delay and route updates',
+      'Answer family transport questions'
     ]
   },
   {
@@ -132,12 +118,10 @@ const STAKEHOLDER_BENEFITS = [
     headerText: '#000000',
     checkColor: 'var(--coral-ink)',
     items: [
-      'See your child’s bus and route',
-      'See where the bus is now',
+      'See your child’s bus and live route',
       'Get pickup and drop-off alerts',
-      'See updates for your children',
-      'Contact the school transport office',
-      'Use the site on your phone or computer'
+      'Receive updates from the school',
+      'Contact the transport office'
     ]
   },
   {
@@ -146,60 +130,18 @@ const STAKEHOLDER_BENEFITS = [
     headerText: '#ffffff',
     checkColor: 'var(--niagara)',
     items: [
-      'See routes and student lists',
+      'See assigned routes and student lists',
       'Mark pickup and drop-off',
-      'Send bus delay updates',
-      'Report safety or bus problems',
-      'Work with school staff',
+      'Report a delay or bus problem',
       'Keep families up to date'
     ]
   }
 ];
 
-const WHY_LEFT = [
-  {
-    icon: Compass,
-    title: 'Know when the bus will come',
-    text: 'See the expected arrival time at your child’s stop.'
-  },
-  {
-    icon: Activity,
-    title: 'Updates from the school',
-    text: 'The transport team shares bus starts, arrivals, delays, and other news.'
-  },
-  {
-    icon: MapPin,
-    title: 'Your child’s route',
-    text: 'Your account shows only your child and the bus route set by the school.'
-  },
-  {
-    icon: Smartphone,
-    title: 'Easy to check on the go',
-    text: 'Check bus updates on your phone or computer at any time.'
-  }
-];
-
-const WHY_RIGHT = [
-  {
-    icon: Users,
-    title: 'Private family account',
-    text: 'You can only see children and routes linked to your account by school staff.'
-  },
-  {
-    icon: Bell,
-    title: 'Pickup and drop-off alerts',
-    text: 'Get a message when the school records pickup, drop-off, or a route change.'
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Help from the school',
-    text: 'Contact the school transport office if you have a question or concern.'
-  },
-  {
-    icon: Bus,
-    title: 'One shared plan',
-    text: 'School staff and drivers use the same bus routes and student details.'
-  }
+const PARENT_PREVIEW_FEATURES = [
+  'See the bus location and next stop',
+  'Know when your child boards and arrives',
+  'Get delay updates from the school'
 ];
 
 const fadeUp = {
@@ -248,7 +190,7 @@ export function LandingPage() {
           </nav>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <ThemeToggle />
+            <ThemeToggle showLabel className="theme-toggle--hero" />
             <Link to="/login" className="btn btn-primary btn-sm btn-pill">
               Parent sign in
             </Link>
@@ -499,107 +441,30 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Why SafeRoad 3-Column Hub */}
+        {/* Parent portal preview */}
         <section id="why-saferoad" className="tracko-section-band">
           <div className="landing-container">
-            <div style={{ textAlign: 'center', maxWidth: 680, margin: '0 auto 44px' }}>
-              <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--coral-ink)', marginBottom: 8 }}>
-                Our commitment
+            <div className="parent-preview">
+              <div className="parent-preview__copy">
+                <div className="parent-preview__eyebrow">A clear view for parents</div>
+                <h2 className="font-display">Your child’s bus trip, at a glance.</h2>
+                <p>Open your family account to see the route, the next stop, and updates shared by the school.</p>
+                <ul>
+                  {PARENT_PREVIEW_FEATURES.map((feature) => (
+                    <li key={feature}><CheckCircle2 size={19} aria-hidden="true" />{feature}</li>
+                  ))}
+                </ul>
+                <Link to="/login" className="btn btn-primary btn-lg btn-pill">
+                  Open parent account <ArrowRight size={17} aria-hidden="true" />
+                </Link>
               </div>
-              <h2 className="font-display" style={{ margin: 0, fontSize: 'clamp(1.65rem, 3vw, 2.2rem)', fontWeight: 700 }}>
-                A school bus service that helps your family.
-              </h2>
-            </div>
-
-            <div className="tracko-hub-grid">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {WHY_LEFT.map((w) => {
-                  const Icon = w.icon;
-                  return (
-                    <div key={w.title} style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-                      <span
-                        aria-hidden="true"
-                        style={{
-                          width: 42,
-                          height: 42,
-                          borderRadius: '50%',
-                          backgroundColor: 'var(--bg-surface)',
-                          border: 'var(--border-hairline)',
-                          color: 'var(--niagara)',
-                          display: 'grid',
-                          placeItems: 'center',
-                          flexShrink: 0
-                        }}
-                      >
-                        <Icon size={18} strokeWidth={1.75} />
-                      </span>
-                      <div>
-                        <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 600 }}>{w.title}</h3>
-                        <p style={{ margin: 0, fontSize: 'var(--text-label)', color: 'var(--text-secondary)' }}>{w.text}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Center Product Mockup Render */}
-              <div
-                className="card"
-                style={{
-                  padding: 12,
-                  borderRadius: 18,
-                  overflow: 'hidden',
-                  boxShadow: 'var(--shadow-md)'
-                }}
-              >
-                <div
-                  style={{
-                    borderRadius: 12,
-                    overflow: 'hidden',
-                    aspectRatio: '3 / 4',
-                    maxHeight: 420,
-                    margin: '0 auto',
-                    backgroundColor: 'var(--bg-low)'
-                  }}
-                >
-                  <img
-                    src="/images/safe-app-preview.svg"
-                    alt="Parent portal preview with a live school bus route, stop ETA, and boarding update"
-                    loading="lazy"
-                    decoding="async"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {WHY_RIGHT.map((w) => {
-                  const Icon = w.icon;
-                  return (
-                    <div key={w.title} style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-                      <span
-                        aria-hidden="true"
-                        style={{
-                          width: 42,
-                          height: 42,
-                          borderRadius: '50%',
-                          backgroundColor: 'var(--bg-surface)',
-                          border: 'var(--border-hairline)',
-                          color: 'var(--coral-ink)',
-                          display: 'grid',
-                          placeItems: 'center',
-                          flexShrink: 0
-                        }}
-                      >
-                        <Icon size={18} strokeWidth={1.75} />
-                      </span>
-                      <div>
-                        <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 600 }}>{w.title}</h3>
-                        <p style={{ margin: 0, fontSize: 'var(--text-label)', color: 'var(--text-secondary)' }}>{w.text}</p>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="parent-preview__art">
+                <img
+                  src="/images/safe-app-preview.svg"
+                  alt="SafeRoad parent app showing a bus route, next stop, and student boarding update"
+                  loading="lazy"
+                  decoding="async"
+                />
               </div>
             </div>
           </div>

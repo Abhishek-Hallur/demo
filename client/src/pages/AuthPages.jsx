@@ -57,7 +57,7 @@ function MinimalAuthShell({ title, subtitle, children }) {
             <ArrowLeft size={15} aria-hidden="true" />
             <span>Back to website</span>
           </Link>
-          <ThemeToggle />
+          <ThemeToggle showLabel />
         </div>
       </header>
 
