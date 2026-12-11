@@ -1,0 +1,241 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { app } from '../src/app.js';
+import { runSeed } from '../src/scripts/seed.js';
+import { Bus } from '../src/models/Bus.js';
+
+async function loginAs(email) {
+  const res = await request(app).post('/api/v1/auth/login').send({
+    email,
+    password: 'SafeRoad123!'
+  });
+  return {
+    token: res.body.data.accessToken,
+    user: res.body.data.user
+  };
+}
+
+describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
+  it('enforces parent scoping so parents only see their own children, buses, and notifications', async () => {
+    await runSeed({ silent: true });
+    const claire = await loginAs('claire.parent@saferoad.edu');
+    const omar = await loginAs('omar.parent@saferoad.edu');
+
+    const claireOverview = await request(app)
+      .get('/api/v1/parent/overview')
+      .set('Authorization', `Bearer ${claire.token}`);
+    expect(claireOverview.status).toBe(200);
+    expect(claireOverview.body.data.children).toHaveLength(2);
+    expect(claireOverview.body.data.children.map((c) => c.student.fullName)).toEqual([
+      'Aarohi Patil',
+      'Vihaan Patil'
+    ]);
+
+    const claireTracking = await request(app)
+      .get('/api/v1/tracking/live')
+      .set('Authorization', `Bearer ${claire.token}`);
+    expect(claireTracking.status).toBe(200);
+    expect(claireTracking.body.data.buses).toHaveLength(1);
+    expect(claireTracking.body.data.buses[0].busNumber).toBe('SR-101');
+
+    // Claire cannot access manager/admin student directory
+    const forbiddenStudents = await request(app)
+      .get('/api/v1/students')
+      .set('Authorization', `Bearer ${claire.token}`);
+    expect(forbiddenStudents.status).toBe(403);
+    expect(forbiddenStudents.body.error.code).toBe('FORBIDDEN');
+
+    // Claire cannot view Omar's route directly
+    const omarOverview = await request(app)
+      .get('/api/v1/parent/overview')
+      .set('Authorization', `Bearer ${omar.token}`);
+    const omarRouteId = omarOverview.body.data.children[0].route._id;
+
+    const forbiddenRoute = await request(app)
+      .get(`/api/v1/routes/${omarRouteId}`)
+      .set('Authorization', `Bearer ${claire.token}`);
+    expect(forbiddenRoute.status).toBe(403);
+  });
+
+  it('allows driver to simulate GPS steps, check in students, and flag delay, while blocking other drivers', async () => {
+    await runSeed({ silent: true });
+    const marcus = await loginAs('marcus.driver@saferoad.edu');
+    const elena = await loginAs('elena.driver@saferoad.edu');
+    const claire = await loginAs('claire.parent@saferoad.edu');
+
+    const tripsRes = await request(app)
+      .get('/api/v1/trips')
+      .set('Authorization', `Bearer ${marcus.token}`);
+    expect(tripsRes.status).toBe(200);
+    const marcusTrip = tripsRes.body.data[0];
+
+    // Elena cannot simulate Marcus's trip
+    const wrongDriver = await request(app)
+      .post(`/api/v1/trips/${marcusTrip._id}/simulate-step`)
+      .set('Authorization', `Bearer ${elena.token}`)
+      .send({ advanceStop: true });
+    expect(wrongDriver.status).toBe(403);
+
+    // Marcus advances stop & checks in Maya
+    const simRes = await request(app)
+      .post(`/api/v1/trips/${marcusTrip._id}/simulate-step`)
+      .set('Authorization', `Bearer ${marcus.token}`)
+      .send({ advanceStop: true });
+    expect(simRes.status).toBe(200);
+    expect(simRes.body.data.trip.currentStopOrder).toBeGreaterThanOrEqual(2);
+
+    const updatedBus = await Bus.findById(marcusTrip.busId);
+    expect(updatedBus.status).toBe('active');
+    await Bus.updateOne({ _id: updatedBus._id }, { $set: { 'currentLocation.updatedAt': new Date(Date.now() - 121_000) } });
+    const staleTracking = await request(app)
+      .get('/api/v1/tracking/live')
+      .set('Authorization', `Bearer ${marcus.token}`);
+    expect(staleTracking.body.data.buses[0].status).toBe('inactive');
+    expect(staleTracking.body.data.buses[0].telemetryStatus).toBe('offline');
+
+    const mayaId = marcusTrip.studentCheckins[0].studentId;
+    const checkinRes = await request(app)
+      .patch(`/api/v1/trips/${marcusTrip._id}/checkins/${mayaId}`)
+      .set('Authorization', `Bearer ${marcus.token}`)
+      .send({ status: 'picked_up' });
+    expect(checkinRes.status).toBe(200);
+
+    // Claire receives notification for pickup
+    const notifRes = await request(app)
+      .get('/api/v1/notifications')
+      .set('Authorization', `Bearer ${claire.token}`);
+    expect(notifRes.status).toBe(200);
+    expect(notifRes.body.meta.unreadCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('allows manager to create routes/buses and resolve incidents, while only admin can manage users/settings', async () => {
+    await runSeed({ silent: true });
+    const manager = await loginAs('manager@saferoad.edu');
+    const admin = await loginAs('admin@saferoad.edu');
+
+    const newRoute = await request(app)
+      .post('/api/v1/routes')
+      .set('Authorization', `Bearer ${manager.token}`)
+      .send({
+        name: 'Civic Center Express',
+        code: 'RT-CIVIC-09',
+        direction: 'morning_pickup',
+        estimatedDurationMinutes: 25,
+        stops: [
+          { name: 'Civic Plaza', lat: 18.5250, lng: 73.8500, order: 1, scheduledOffsetMinutes: 0, stopType: 'pickup' },
+          { name: 'SafeRoad School', lat: 18.5204, lng: 73.8567, order: 2, scheduledOffsetMinutes: 25, stopType: 'dropoff' }
+        ]
+      });
+    expect(newRoute.status).toBe(201);
+    expect(newRoute.body.data.code).toBe('RT-CIVIC-09');
+
+    const newBus = await request(app)
+      .post('/api/v1/buses')
+      .set('Authorization', `Bearer ${manager.token}`)
+      .send({
+        busNumber: 'SR-204',
+        plateNumber: '7XYZ204',
+        capacity: 40,
+        status: 'active',
+        assignedRouteId: newRoute.body.data._id
+      });
+    expect(newBus.status).toBe(201);
+
+    // Manager cannot update system settings or create users
+    const managerCreateUser = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${manager.token}`)
+      .send({
+        name: 'Blocked User',
+        email: 'blocked@saferoad.edu',
+        password: 'Password123',
+        role: 'driver'
+      });
+    expect(managerCreateUser.status).toBe(403);
+
+    const adminCreateUser = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({
+        name: 'New Driver',
+        email: 'newdriver@saferoad.edu',
+        password: 'Password123',
+        role: 'driver'
+      });
+    expect(adminCreateUser.status).toBe(201);
+  });
+
+  it('accepts parent behavior complaints and driver breakdown reports', async () => {
+    await runSeed({ silent: true });
+    const claire = await loginAs('claire.parent@saferoad.edu');
+    const marcus = await loginAs('marcus.driver@saferoad.edu');
+
+    const parentComplaint = await request(app)
+      .post('/api/v1/incidents')
+      .set('Authorization', `Bearer ${claire.token}`)
+      .send({
+        title: 'Loud argument at pickup stop',
+        category: 'behavior',
+        severity: 'medium',
+        description: 'Students were arguing near the bus door.'
+      });
+    expect(parentComplaint.status).toBe(201);
+    expect(parentComplaint.body.data.category).toBe('behavior');
+
+    const driverReport = await request(app)
+      .post('/api/v1/incidents')
+      .set('Authorization', `Bearer ${marcus.token}`)
+      .send({
+        title: 'Hydraulic door warning light',
+        category: 'breakdown',
+        severity: 'high',
+        description: 'Door sensor warning came on after stop 2.'
+      });
+    expect(driverReport.status).toBe(201);
+    expect(driverReport.body.data.category).toBe('breakdown');
+  });
+
+  it('saves student pickup/drop-off coordinates and serves manager-only operations alerts', async () => {
+    await runSeed({ silent: true });
+    const admin = await loginAs('admin@saferoad.edu');
+    const driver = await loginAs('marcus.driver@saferoad.edu');
+    const roster = await request(app)
+      .get('/api/v1/students?limit=10')
+      .set('Authorization', `Bearer ${admin.token}`);
+    const student = roster.body.data[0];
+    const locationUpdate = await request(app)
+      .patch(`/api/v1/students/${student._id}`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({
+        routeId: null,
+        pickupLocation: { lat: 18.5250, lng: 73.8500, address: 'Civic Plaza' },
+        dropoffLocation: { lat: 18.5204, lng: 73.8567, address: 'SafeRoad School' }
+      });
+    expect(locationUpdate.status).toBe(200);
+    expect(locationUpdate.body.data.pickupLocation.lat).toBe(18.5250);
+    expect(locationUpdate.body.data.dropoffLocation.address).toBe('SafeRoad School');
+
+    const alerts = await request(app)
+      .get('/api/v1/dashboard/alerts')
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(alerts.status).toBe(200);
+    expect(Array.isArray(alerts.body.data.issues)).toBe(true);
+    expect(alerts.body.data.idleTimeoutSeconds).toBe(120);
+    expect(alerts.body.data.issues.map((issue) => issue.type)).toContain('unassigned_students');
+    expect(alerts.body.data.issues.map((issue) => issue.type)).toContain('route_overlap');
+
+    const forbiddenAlerts = await request(app)
+      .get('/api/v1/dashboard/alerts')
+      .set('Authorization', `Bearer ${driver.token}`);
+    expect(forbiddenAlerts.status).toBe(403);
+
+    const forbiddenGeocoding = await request(app)
+      .get('/api/v1/geocoding/search?q=Oakridge')
+      .set('Authorization', `Bearer ${driver.token}`);
+    expect(forbiddenGeocoding.status).toBe(403);
+    const invalidGeocoding = await request(app)
+      .get('/api/v1/geocoding/search?q=x')
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(invalidGeocoding.status).toBe(400);
+  });
+});

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 960" fill="none">
+  <defs>
+    <linearGradient id="screen" x1="124" y1="59" x2="575" y2="903" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FBFDFC"/><stop offset="1" stop-color="#F1F6F3"/>
+    </linearGradient>
+    <linearGradient id="map-bg" x1="128" y1="298" x2="586" y2="634" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E7F1EC"/><stop offset="1" stop-color="#D7E8DF"/>
+    </linearGradient>
+    <filter id="device-shadow" x="45" y="23" width="630" height="939" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+  </defs>
+  <rect width="720" height="960" rx="36" fill="#E9F2EE"/>
+  <circle cx="593" cy="122" r="66" fill="#D6E9E0"/>
+  <circle cx="126" cy="806" r="90" fill="#DCECE3"/>
+  <ellipse cx="360" cy="914" rx="256" ry="29" fill="#263D37" opacity=".16" filter="url(#device-shadow)"/>
+  <rect x="108" y="43" width="504" height="870" rx="58" fill="#1F302F"/>
+  <rect x="121" y="56" width="478" height="844" rx="48" fill="#111D1D"/>
+  <rect x="133" y="68" width="454" height="820" rx="39" fill="url(#screen)"/>
+  <rect x="282" y="80" width="156" height="23" rx="11.5" fill="#111D1D"/>
+  <g fill="#233733">
+    <path d="M160 132c0-2 2-4 4-4h5v12h-5c-2 0-4-2-4-4v-4Z"/>
+    <rect x="172" y="128" width="26" height="12" rx="3"/>
+  </g>
+  <text x="160" y="180" fill="#213B36" font-family="Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="1.5">SAFEROAD</text>
+  <text x="160" y="226" fill="#152E2A" font-family="Arial, sans-serif" font-size="27" font-weight="700">Good morning, Claire</text>
+  <text x="160" y="253" fill="#71837C" font-family="Arial, sans-serif" font-size="15">Here’s your school-day overview</text>
+  <rect x="155" y="278" width="410" height="337" rx="23" fill="#fff" stroke="#DEE9E3" stroke-width="2"/>
+  <rect x="170" y="294" width="380" height="204" rx="15" fill="url(#map-bg)"/>
+  <g stroke="#fff" stroke-width="16" stroke-linecap="round">
+    <path d="M172 344 544 450"/><path d="m208 497 260-202"/><path d="m305 294 120 204"/><path d="m517 296-194 201"/>
+  </g>
+  <g stroke="#C7DAD1" stroke-width="2" stroke-linecap="round">
+    <path d="M172 344 544 450"/><path d="m208 497 260-202"/><path d="m305 294 120 204"/><path d="m517 296-194 201"/>
+  </g>
+  <path d="M194 444c50 20 75-36 126-21 42 12 49 42 93 20 37-19 38-72 88-77 15-2 28 1 42 9" stroke="#148A80" stroke-width="8" stroke-linecap="round"/>
+  <path d="M194 444c50 20 75-36 126-21 42 12 49 42 93 20 37-19 38-72 88-77 15-2 28 1 42 9" stroke="#B7E8DF" stroke-width="2" stroke-dasharray="4 12" stroke-linecap="round"/>
+  <circle cx="194" cy="444" r="13" fill="#fff" stroke="#16877D" stroke-width="7"/>
+  <circle cx="543" cy="375" r="18" fill="#F47769"/><circle cx="543" cy="375" r="6" fill="#fff"/>
+  <g transform="translate(369 426) rotate(-10)">
+    <rect x="-25" y="-15" width="50" height="30" rx="9" fill="#F6BD4A" stroke="#B87F21" stroke-width="2"/>
+    <rect x="-14" y="-10" width="11" height="9" rx="2" fill="#BDE0D9"/><rect x="1" y="-10" width="11" height="9" rx="2" fill="#BDE0D9"/>
+    <circle cx="-14" cy="14" r="5" fill="#273B3A"/><circle cx="15" cy="14" r="5" fill="#273B3A"/>
+  </g>
+  <rect x="186" y="470" width="142" height="20" rx="10" fill="#fff" opacity=".95"/>
+  <circle cx="200" cy="480" r="5" fill="#138B81"/>
+  <text x="213" y="485" fill="#35514A" font-family="Arial, sans-serif" font-size="11" font-weight="700">BUS SR-101 · LIVE</text>
+  <text x="177" y="535" fill="#73847D" font-family="Arial, sans-serif" font-size="13">MORNING PICKUP</text>
+  <text x="177" y="564" fill="#203933" font-family="Arial, sans-serif" font-size="21" font-weight="700">Maple Street stop</text>
+  <rect x="441" y="520" width="91" height="42" rx="21" fill="#E3F3EE"/>
+  <text x="463" y="547" fill="#087F72" font-family="Arial, sans-serif" font-size="18" font-weight="700">4 min</text>
+  <path d="M177 582h359" stroke="#E7EEE9" stroke-width="2"/>
+  <circle cx="188" cy="599" r="6" fill="#0A9B82"/>
+  <text x="204" y="604" fill="#60736C" font-family="Arial, sans-serif" font-size="13">On route · 18 of 20 students onboard</text>
+  <text x="160" y="669" fill="#1A342F" font-family="Arial, sans-serif" font-size="19" font-weight="700">Today’s journey</text>
+  <rect x="155" y="688" width="410" height="83" rx="18" fill="#fff" stroke="#DEE9E3" stroke-width="2"/>
+  <circle cx="194" cy="729" r="21" fill="#E5F4EE"/>
+  <path d="m186 729 6 6 11-13" stroke="#148A80" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="230" y="720" fill="#263D37" font-family="Arial, sans-serif" font-size="15" font-weight="700">Student boarded</text>
+  <text x="230" y="744" fill="#71837C" font-family="Arial, sans-serif" font-size="13">8:04 AM · Northwood Elementary</text>
+  <rect x="155" y="790" width="410" height="69" rx="19" fill="#153F39"/>
+  <text x="181" y="820" fill="#C8E9DD" font-family="Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1">NEXT UPDATE</text>
+  <text x="181" y="842" fill="#fff" font-family="Arial, sans-serif" font-size="15" font-weight="700">Arrival at school</text>
+  <circle cx="527" cy="825" r="15" fill="#2E8F7D"/>
+  <path d="m521 825 5 5 8-10" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

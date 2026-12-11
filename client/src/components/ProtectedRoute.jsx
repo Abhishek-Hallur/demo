@@ -1,33 +1,42 @@
-import React from 'react'
-import { Navigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { Navigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { LoadingState } from './StateBlocks.jsx';
 
-/**
- * ProtectedRoute — guards a route by authentication status and role.
- */
-const ProtectedRoute = ({ allowedRole, children }) => {
-  const { isAuthenticated, user, loading } = useAuth()
-
-  // Wait for initial auth hydration from localStorage before making decisions
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-ink-bg flex items-center justify-center">
-        <div className="text-ink-secondary text-sm font-mono">Loading SafeRide</div>
-      </div>
-    )
-  }
-
-  // Not logged in -> go to login page
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />
-  }
-
-  // Logged in but wrong role -> redirect to their own dashboard
-  if (user.role !== allowedRole) {
-    return <Navigate to={`/${user.role}/dashboard`} replace />
-  }
-
-  return children
+export function getHomeRouteForRole(role, approvalStatus = 'approved') {
+  if (approvalStatus !== 'approved') return '/account-status';
+  if (role === 'student') return '/student/dashboard';
+  if (role === 'parent') return '/parent/dashboard';
+  if (role === 'driver') return '/driver/navigation';
+  return '/dashboard';
 }
 
-export default ProtectedRoute
+export function ProtectedRoute({ allowedRoles, children }) {
+  const { user, isAuthenticated, isInitializing } = useAuth();
+  const location = useLocation();
+
+  if (isInitializing) {
+    return (
+      <div style={{ padding: '48px 16px', maxWidth: 480, margin: '0 auto' }}>
+        <LoadingState rows={3} label="Loading SafeRoad" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  const approvalStatus = user.approvalStatus || 'approved';
+  if (approvalStatus !== 'approved' && location.pathname !== '/account-status') {
+    return <Navigate to="/account-status" replace />;
+  }
+  if (approvalStatus === 'approved' && location.pathname === '/account-status') {
+    return <Navigate to={getHomeRouteForRole(user.role, user.approvalStatus)} replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to={getHomeRouteForRole(user.role, user.approvalStatus)} replace />;
+  }
+
+  return children;
+}

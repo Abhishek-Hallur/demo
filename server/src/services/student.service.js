@@ -1,0 +1,185 @@
+import { Bus } from '../models/Bus.js';
+import { Route } from '../models/Route.js';
+import { Student } from '../models/Student.js';
+import { Trip } from '../models/Trip.js';
+import { User } from '../models/User.js';
+import { ApiError } from '../utils/ApiError.js';
+import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
+import { computeStopEtas } from './trip.service.js';
+
+async function validateStudentRefs({ parentId, routeId, pickupStopId, dropoffStopId }) {
+  if (parentId) {
+    const parent = await User.findById(parentId).select('_id role').lean();
+    if (!parent || parent.role !== 'parent') {
+      throw new ApiError(400, 'INVALID_PARENT', 'Assigned guardian must have the parent role', {
+        parentId: ['Select a valid parent account']
+      });
+    }
+  }
+  if (routeId) {
+    const route = await Route.findById(routeId).select('stops').lean();
+    if (!route) {
+      throw new ApiError(400, 'INVALID_ROUTE', 'Route does not exist', {
+        routeId: ['Select a valid route']
+      });
+    }
+    const stopIds = new Set(route.stops.map((s) => String(s._id)));
+    if (pickupStopId && !stopIds.has(String(pickupStopId))) {
+      throw new ApiError(400, 'INVALID_STOP', 'Pickup stop does not belong to the selected route', {
+        pickupStopId: ['Select a stop from the assigned route']
+      });
+    }
+    if (dropoffStopId && !stopIds.has(String(dropoffStopId))) {
+      throw new ApiError(400, 'INVALID_STOP', 'Drop-off stop does not belong to the selected route', {
+        dropoffStopId: ['Select a stop from the assigned route']
+      });
+    }
+  }
+}
+
+export async function listStudents(query) {
+  const { page, limit, skip } = parsePagination(query);
+  const filter = {};
+
+  if (query.routeId) filter.routeId = query.routeId;
+  if (typeof query.isActive === 'boolean') filter.isActive = query.isActive;
+  if (query.search) {
+    const regex = new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ fullName: regex }, { studentCode: regex }, { grade: regex }];
+  }
+
+  const [items, total] = await Promise.all([
+    Student.find(filter)
+      .populate('parentId', 'name email phone')
+      .populate('routeId', 'name code direction stops')
+      .sort({ fullName: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Student.countDocuments(filter)
+  ]);
+
+  return {
+    items,
+    meta: buildPaginationMeta({ page, limit, total })
+  };
+}
+
+export async function createStudent(data) {
+  await validateStudentRefs(data);
+  const created = await Student.create(data);
+  return Student.findById(created._id)
+    .populate('parentId', 'name email phone')
+    .populate('routeId', 'name code direction stops')
+    .lean();
+}
+
+export async function updateStudent(id, data) {
+  await validateStudentRefs(data);
+  const updated = await Student.findByIdAndUpdate(
+    id,
+    { $set: data },
+    { new: true, runValidators: true }
+  )
+    .populate('parentId', 'name email phone')
+    .populate('routeId', 'name code direction stops')
+    .lean();
+
+  if (!updated) {
+    throw new ApiError(404, 'NOT_FOUND', 'Student not found');
+  }
+  return updated;
+}
+
+export async function deleteStudent(id) {
+  const deleted = await Student.findByIdAndDelete(id).lean();
+  if (!deleted) {
+    throw new ApiError(404, 'NOT_FOUND', 'Student not found');
+  }
+  return { deleted: true };
+}
+
+export async function updateParentChild(parentId, studentId, data) {
+  const student = await Student.findOne({ _id: studentId, parentId });
+  if (!student) {
+    throw new ApiError(404, 'NOT_FOUND', 'Student not found for this parent account');
+  }
+  if (data.fullName !== undefined) student.fullName = data.fullName;
+  if (data.grade !== undefined) student.grade = data.grade;
+  if (data.emergencyContact !== undefined) student.emergencyContact = data.emergencyContact;
+  await student.save();
+  return student.toObject();
+}
+
+export async function getParentOverview(parentId) {
+  const children = await Student.find({ $or: [{ parentId }, { linkedAccountIds: parentId }], isActive: true })
+    .populate('routeId')
+    .sort({ fullName: 1 })
+    .lean();
+
+  const routeIds = children.map((c) => c.routeId?._id).filter(Boolean);
+
+  const [buses, trips] = await Promise.all([
+    routeIds.length
+      ? Bus.find({ assignedRouteId: { $in: routeIds } })
+          .populate('driverId', 'name phone')
+          .lean()
+      : [],
+    routeIds.length
+      ? Trip.find({
+          routeId: { $in: routeIds },
+          status: { $in: ['in_progress', 'delayed', 'scheduled', 'completed'] }
+        })
+          .sort({ updatedAt: -1 })
+          .lean()
+      : []
+  ]);
+
+  const busByRoute = new Map();
+  for (const bus of buses) {
+    busByRoute.set(String(bus.assignedRouteId), bus);
+  }
+
+  const latestTripByRoute = new Map();
+  for (const trip of trips) {
+    const key = String(trip.routeId);
+    const existing = latestTripByRoute.get(key);
+    const priority = { in_progress: 3, delayed: 3, scheduled: 2, completed: 1 };
+    if (!existing || (priority[trip.status] || 0) > (priority[existing.status] || 0)) {
+      latestTripByRoute.set(key, trip);
+    }
+  }
+
+  const enriched = children.map((child) => {
+    const route = child.routeId || null;
+    const routeKey = route ? String(route._id) : null;
+    const bus = routeKey ? busByRoute.get(routeKey) || null : null;
+    const trip = routeKey ? latestTripByRoute.get(routeKey) || null : null;
+
+    const stopEtas = route && trip ? computeStopEtas(route, trip) : [];
+    const targetStopId = child.pickupStopId || child.dropoffStopId;
+    const childStopEta = stopEtas.find((s) => String(s.stopId) === String(targetStopId)) || null;
+    const todayCheckin =
+      trip?.studentCheckins?.find((c) => String(c.studentId) === String(child._id)) || null;
+
+    return {
+      student: {
+        _id: child._id,
+        fullName: child.fullName,
+        studentCode: child.studentCode,
+        grade: child.grade,
+        pickupStopId: child.pickupStopId,
+        dropoffStopId: child.dropoffStopId,
+        emergencyContact: child.emergencyContact
+      },
+      route,
+      bus,
+      activeTrip: trip,
+      stopEtas,
+      etaToChildStop: childStopEta,
+      todayCheckin
+    };
+  });
+
+  return { children: enriched };
+}

@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SafeRoad — School Bus Fleet Command Cockpit</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Outfit:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-fixed-variant": "#005236",
+            "secondary-container": "#ea9f00",
+            "surface": "#10131a",
+            "on-secondary-fixed": "#291800",
+            "surface-container": "#1d2027",
+            "secondary-fixed": "#ffddb1",
+            "on-secondary": "#442b00",
+            "on-secondary-container": "#5b3b00",
+            "on-primary": "#630f00",
+            "on-secondary-fixed-variant": "#624000",
+            "outline-variant": "#5b403a",
+            "primary-container": "#ff5a36",
+            "on-surface-variant": "#e3beb6",
+            "inverse-surface": "#e0e2ec",
+            "surface-container-highest": "#32353c",
+            "inverse-on-surface": "#2d3038",
+            "surface-variant": "#32353c",
+            "background": "#10131a",
+            "primary-fixed": "#ffdad2",
+            "on-tertiary": "#003824",
+            "on-tertiary-fixed": "#002113",
+            "inverse-primary": "#b52603",
+            "secondary": "#ffbd58",
+            "surface-tint": "#ffb4a3",
+            "on-primary-fixed-variant": "#8c1900",
+            "tertiary-fixed": "#6ffbbe",
+            "on-primary-container": "#5a0c00",
+            "on-error-container": "#ffdad6",
+            "surface-container-high": "#272a31",
+            "on-surface": "#e0e2ec",
+            "on-error": "#690005",
+            "surface-dim": "#10131a",
+            "on-primary-fixed": "#3d0600",
+            "error-container": "#93000a",
+            "primary": "#ffb4a3",
+            "on-background": "#e0e2ec",
+            "surface-container-low": "#191c23",
+            "surface-container-lowest": "#0b0e15",
+            "primary-fixed-dim": "#ffb4a3",
+            "outline": "#aa8982",
+            "tertiary-fixed-dim": "#4edea3",
+            "error": "#ffb4ab",
+            "on-tertiary-container": "#003320",
+            "tertiary-container": "#00a773",
+            "surface-bright": "#363941",
+            "secondary-fixed-dim": "#ffba4b",
+            "tertiary": "#4edea3"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "margin": "1.5rem",
+            "space-sm": "0.5rem"
+          },
+          "fontFamily": {
+            "headline-md": ["Outfit"],
+            "display-lg-mobile": ["Outfit"],
+            "body-sm": ["Inter"],
+            "headline-sm": ["Outfit"],
+            "label-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "label-md": ["Inter"],
+            "label-lg": ["Inter"],
+            "body-lg": ["Inter"],
+            "display-lg": ["Outfit"],
+            "headline-lg": ["Outfit"]
+          },
+          "fontSize": {
+            "headline-md": ["22px", { "lineHeight": "28px", "fontWeight": "600" }],
+            "display-lg-mobile": ["32px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "display-lg": ["48px", { "lineHeight": "52px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.01em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.85; }
+      70% { transform: scale(1.65); opacity: 0; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .beacon-pulse {
+      animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container/30 selection:text-on-surface overflow-x-hidden">
+<!-- TopNavBar -->
+<header class="fixed top-6 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-6 px-6 py-2.5 rounded-full bg-surface-container/80 dark:bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 dark:border-outline-variant/30 shadow-lg dark:shadow-none w-[calc(100%-2rem)] max-w-4xl">
+<!-- Brand Emblem & Name -->
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full bg-gradient-to-br from-primary-container via-secondary to-tertiary flex items-center justify-center shadow-md">
+<span class="material-symbols-outlined text-surface-container-lowest text-[18px]" style="font-variation-settings: 'FILL' 1;">directions_bus</span>
+</div>
+<span class="font-headline-md text-headline-md font-bold text-on-surface dark:text-on-surface tracking-tight">SafeRoad</span>
+</div>
+<!-- Navigation Link: School Corridor Live -->
+<nav class="hidden sm:flex items-center gap-4">
+<a class="flex items-center gap-2 px-3 py-1 rounded-full bg-tertiary/10 text-tertiary dark:text-tertiary font-semibold font-label-md text-label-md hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 transition-all duration-200" href="#">
+<span class="relative flex h-2.5 w-2.5">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-tertiary"></span>
+</span>
+<span>School Corridor Live</span>
+</a>
+</nav>
+<!-- Trailing Primary Action & Profile -->
+<div class="flex items-center gap-3">
+<button class="flex items-center gap-2.5 pl-1.5 pr-3.5 py-1 rounded-full bg-surface-container-high/80 border border-outline-variant/30 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 active:scale-95 transition-all duration-200" type="button">
+<img alt="Dispatcher profile avatar" class="w-7 h-7 rounded-full object-cover border border-outline-variant/40" data-alt="A professional portrait of a fleet safety dispatcher in a modern dark-mode command center, wearing a subtle headset, illuminated by warm amber and soft coral-orange ambient screen glow against a deep obsidian background, high-contrast editorial photography style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAuNagHyrlp57ILgIBZklOwR65vIIPXUPnfjsaLWWY_LH1_qtGgyGfaFBP5m2nFH5k2JTgl2WJ6CKFqxJois_kX6g_Su-RILuqA4-kneFqanBoULzrnzarPi9o7YQArGrqv_YwKI2sOSw6NmU8E8Mo6urYnGPbfs-K_--CzaPace9yE4sPnz4t5-E76qDzA3un0Y0yWL4mrZYXiJP1viBrurGr1CF54yDsDEHZgAvjex2_gb6W8cpW0-eqwSBH1Ng"/>
+<span class="font-label-md text-label-md text-on-surface">Dispatcher</span>
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+</button>
+</div>
+</header>
+<!-- Main Spatial Command Cockpit -->
+<main class="min-h-screen w-full pt-24 pb-28 px-4 md:px-6 flex flex-col lg:flex-row gap-4 max-w-[1600px] mx-auto">
+<!-- Left/Center Hero Map Canvas (~62% width) -->
+<section class="relative w-full lg:w-[62%] min-h-[480px] lg:min-h-[calc(100vh-13rem)] rounded-2xl overflow-hidden border border-outline-variant/30 bg-surface-container-low shadow-2xl">
+<!-- Dark Vector Map Background -->
+<div class="absolute inset-0 w-full h-full bg-cover bg-center opacity-85" data-alt="A sleek, high-contrast dark vector street map in CartoDB Dark Matter style showing an urban school district grid. Pitch-obsidian and deep charcoal city blocks with crisp muted dark-gray arterial roads, highways, and intersections. Strictly zero blue or indigo tones, designed for a futuristic dark-mode fleet telemetry cockpit." data-location="Seattle" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBouWiLiNkACzbo8bBeJTI7I4JHebBBx-zHywTP4PCTvItylFMYYQOiVnqGEYWdrd9KvCStFCK7NXRtZFFMTdW5SaFTFTHGR5FyCNM2z6m9pHrxX2avUmyovHi4RfcHliKzdLuyf7ftnMcozEXZo2CRL11rP0jWsaOvTbVx8NQT0amUK1QspkimMxzhKGew53qmynCmgNGm13ALXMD15fMzaW4m0xZzYh9sI-dMjfclvxXS8C5BX0yGop6-kiD-vw')"></div>
+<!-- Subtle Vignette Overlay -->
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/90 via-transparent to-surface-container-lowest/40 pointer-events-none"></div>
+<!-- Glowing SVG Route Trails (Coral, Amber, Emerald) -->
+<svg class="absolute inset-0 w-full h-full pointer-events-none" preserveaspectratio="none" viewbox="0 0 800 600">
+<defs>
+<filter height="140%" id="glow-coral" width="140%" x="-20%" y="-20%">
+<fegaussianblur result="blur" stddeviation="4"></fegaussianblur>
+<fecomposite in="SourceGraphic" in2="blur" operator="over"></fecomposite>
+</filter>
+</defs>
+<!-- Coral Route Trail -->
+<path d="M 110 420 Q 240 310, 380 280 T 620 180" fill="none" filter="url(#glow-coral)" stroke="#ff5a36" stroke-dasharray="8 6" stroke-opacity="0.75" stroke-width="3"></path>
+<!-- Amber Route Trail -->
+<path d="M 160 150 Q 320 220, 440 350 T 680 430" fill="none" stroke="#ffbd58" stroke-opacity="0.65" stroke-width="2.5"></path>
+<!-- Emerald Route Trail -->
+<path d="M 80 280 Q 260 260, 410 190 T 590 310" fill="none" stroke="#4edea3" stroke-opacity="0.7" stroke-width="2.5"></path>
+</svg>
+<!-- Top-Left Frosted Glass HUD Filter Pills -->
+<div class="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-3 z-10">
+<div class="flex flex-wrap items-center gap-2">
+<button class="px-3.5 py-1.5 rounded-full bg-primary-container text-on-primary-container font-label-md text-label-md shadow-lg active:scale-95 transition-all duration-200" type="button">
+            All Corridors
+          </button>
+<button class="px-3.5 py-1.5 rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 text-on-surface font-label-md text-label-md hover:bg-surface-bright/40 active:scale-95 transition-all duration-200" type="button">
+            RT-N01
+          </button>
+<button class="px-3.5 py-1.5 rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 text-on-surface-variant font-label-md text-label-md hover:bg-surface-bright/40 active:scale-95 transition-all duration-200" type="button">
+            RT-S04
+          </button>
+<button class="px-3.5 py-1.5 rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 text-on-surface-variant font-label-md text-label-md hover:bg-surface-bright/40 active:scale-95 transition-all duration-200" type="button">
+            RT-E12
+          </button>
+</div>
+<!-- Live Map Legend Pill -->
+<div class="hidden sm:flex items-center gap-3 px-3.5 py-1.5 rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant/30">
+<span class="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span> On Time
+          </span>
+<span class="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-secondary"></span> Delayed
+          </span>
+<span class="flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span> Alert
+          </span>
+</div>
+</div>
+<!-- Live Bus Beacon 1: BUS-402 (Electric Coral Alert) -->
+<div class="absolute top-[42%] left-[44%] -translate-x-1/2 -translate-y-1/2 z-20 group cursor-pointer">
+<div class="relative flex items-center justify-center">
+<span class="beacon-pulse absolute w-10 h-10 rounded-full bg-primary-container/40"></span>
+<div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container/90 backdrop-blur-md border border-primary-container shadow-lg">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
+<span class="font-label-md text-label-md text-on-surface">BUS-402</span>
+<span class="font-label-sm text-label-sm text-primary-container">34 mph</span>
+</div>
+</div>
+<!-- Hover Telemetry Tooltip -->
+<div class="hidden group-hover:block absolute left-1/2 -translate-x-1/2 top-full mt-2 w-52 p-3 rounded-xl bg-surface-container/95 backdrop-blur-md border border-outline-variant/40 shadow-2xl">
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-md text-label-md text-on-surface">Route RT-N01</span>
+<span class="px-2 py-0.5 rounded-full bg-primary-container/20 text-primary-container font-label-sm text-label-sm">Alert</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Next: Lincoln High • 2 min</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Students: 38 / 42</p>
+</div>
+</div>
+<!-- Live Bus Beacon 2: BUS-118 (Sunlit Amber Delayed) -->
+<div class="absolute top-[60%] left-[68%] -translate-x-1/2 -translate-y-1/2 z-10 cursor-pointer">
+<div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container/85 backdrop-blur-md border border-secondary/70 shadow-lg hover:scale-105 transition-transform">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<span class="font-label-md text-label-md text-on-surface">BUS-118</span>
+<span class="font-label-sm text-label-sm text-secondary">+4m</span>
+</div>
+</div>
+<!-- Live Bus Beacon 3: BUS-205 (Signal Emerald On Time) -->
+<div class="absolute top-[30%] left-[28%] -translate-x-1/2 -translate-y-1/2 z-10 cursor-pointer">
+<div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container/85 backdrop-blur-md border border-tertiary/70 shadow-lg hover:scale-105 transition-transform">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<span class="font-label-md text-label-md text-on-surface">BUS-205</span>
+<span class="font-label-sm text-label-sm text-tertiary">On Time</span>
+</div>
+</div>
+<!-- Bottom-Left Map Telemetry Summary -->
+<div class="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-3 pointer-events-none">
+<div class="pointer-events-auto flex items-center gap-3 px-4 py-2 rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant/30">
+<span class="material-symbols-outlined text-tertiary text-[18px]">my_location</span>
+<span class="font-label-md text-label-md text-on-surface">North District Corridor</span>
+<span class="text-on-surface-variant font-body-sm text-body-sm hidden sm:inline">• 14 Active Vehicles</span>
+</div>
+<div class="pointer-events-auto flex items-center gap-1.5">
+<button aria-label="Zoom in" class="w-9 h-9 rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 flex items-center justify-center text-on-surface hover:bg-surface-bright/40 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+</button>
+<button aria-label="Zoom out" class="w-9 h-9 rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 flex items-center justify-center text-on-surface hover:bg-surface-bright/40 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">remove</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Right Spatial Bento Stack (~38% width) -->
+<aside class="w-full lg:w-[38%] flex flex-col gap-4">
+<!-- 1. Top KPI Bento Strip (4 Crisp Metrics) -->
+<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-3">
+<!-- KPI 1: Active Buses -->
+<div class="p-4 rounded-2xl bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Active Buses</span>
+<span class="material-symbols-outlined text-tertiary text-[18px]">directions_bus</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg text-on-surface">42</span>
+<span class="font-label-sm text-label-sm text-tertiary">+3 live</span>
+</div>
+</div>
+<!-- KPI 2: On-Time Rate -->
+<div class="p-4 rounded-2xl bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">On-Time Rate</span>
+<span class="material-symbols-outlined text-tertiary text-[18px]">schedule</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg text-on-surface">96.4%</span>
+<span class="font-label-sm text-label-sm text-tertiary">+1.2%</span>
+</div>
+</div>
+<!-- KPI 3: Students Boarded -->
+<div class="p-4 rounded-2xl bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Students Boarded</span>
+<span class="material-symbols-outlined text-secondary text-[18px]">school</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg text-on-surface">1,284</span>
+<span class="font-label-sm text-label-sm text-secondary">94% cap</span>
+</div>
+</div>
+<!-- KPI 4: Active Alerts -->
+<div class="p-4 rounded-2xl bg-surface-container/80 backdrop-blur-md border border-primary-container/40 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Active Alerts</span>
+<span class="material-symbols-outlined text-primary-container text-[18px]">warning</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg text-primary-container">2</span>
+<span class="font-label-sm text-label-sm text-primary-container">Action req</span>
+</div>
+</div>
+</div>
+<!-- 2. Middle: Corridor Telemetry & Speed AreaChart -->
+<div class="p-5 rounded-2xl bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Corridor Telemetry &amp; Speed</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Avg fleet velocity (mph) • Last 60m</p>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-tertiary/15 text-tertiary font-label-sm text-label-sm">Optimal</span>
+</div>
+<!-- Smooth Curved SVG AreaChart (Coral, Amber, Emerald Gradients) -->
+<div class="relative h-36 w-full mt-1">
+<svg class="w-full h-full overflow-visible" preserveaspectratio="none" viewbox="0 0 400 120">
+<defs>
+<lineargradient id="telemetryGrad" x1="0" x2="1" y1="0" y2="0">
+<stop offset="0%" stop-color="#4edea3"></stop>
+<stop offset="50%" stop-color="#ffbd58"></stop>
+<stop offset="100%" stop-color="#ff5a36"></stop>
+</lineargradient>
+<lineargradient id="telemetryFill" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="#ff5a36" stop-opacity="0.28"></stop>
+<stop offset="55%" stop-color="#ffbd58" stop-opacity="0.10"></stop>
+<stop offset="100%" stop-color="#10131a" stop-opacity="0"></stop>
+</lineargradient>
+</defs>
+<!-- Subtle Grid Lines -->
+<line stroke="#5b403a" stroke-dasharray="4 4" stroke-opacity="0.25" x1="0" x2="400" y1="30" y2="30"></line>
+<line stroke="#5b403a" stroke-dasharray="4 4" stroke-opacity="0.25" x1="0" x2="400" y1="65" y2="65"></line>
+<line stroke="#5b403a" stroke-dasharray="4 4" stroke-opacity="0.25" x1="0" x2="400" y1="100" y2="100"></line>
+<!-- Area Fill -->
+<path d="M 0 85 C 50 75, 80 40, 130 52 C 180 64, 210 25, 260 35 C 310 45, 340 20, 400 32 L 400 120 L 0 120 Z" fill="url(#telemetryFill)"></path>
+<!-- Smooth Curve Stroke -->
+<path d="M 0 85 C 50 75, 80 40, 130 52 C 180 64, 210 25, 260 35 C 310 45, 340 20, 400 32" fill="none" stroke="url(#telemetryGrad)" stroke-linecap="round" stroke-width="3"></path>
+<!-- Highlight Data Point -->
+<circle cx="260" cy="35" fill="#ffbd58" r="5" stroke="#10131a" stroke-width="2"></circle>
+<circle cx="400" cy="32" fill="#ff5a36" r="5" stroke="#10131a" stroke-width="2"></circle>
+</svg>
+<div class="flex justify-between mt-1 font-label-sm text-label-sm text-on-surface-variant">
+<span>07:00</span>
+<span>07:15</span>
+<span>07:30</span>
+<span>07:45</span>
+<span>08:00</span>
+</div>
+</div>
+</div>
+<!-- 3. Bottom: Active Trips & Safety Alerts List -->
+<div class="p-5 rounded-2xl bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 flex-1 flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Active Trips &amp; Safety Alerts</h2>
+<a class="font-label-md text-label-md text-primary-container hover:underline" href="#">View all</a>
+</div>
+<div class="flex flex-col gap-2.5">
+<!-- Item 1: Alert -->
+<div class="p-3 rounded-xl bg-surface-container-low/80 border border-primary-container/30 hover:bg-surface-bright/30 transition-colors">
+<div class="flex items-center justify-between mb-1.5">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-label-lg text-label-lg text-on-surface">BUS-402 • RT-N01</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary-container font-label-sm text-label-sm">Alert</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-2">Hard braking detected near Oak &amp; 14th • 38 students</p>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full bg-primary-container rounded-full w-[78%]"></div>
+</div>
+</div>
+<!-- Item 2: Delayed -->
+<div class="p-3 rounded-xl bg-surface-container-low/80 border border-outline-variant/20 hover:bg-surface-bright/30 transition-colors">
+<div class="flex items-center justify-between mb-1.5">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-label-lg text-label-lg text-on-surface">BUS-118 • RT-S04</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-secondary/15 text-secondary font-label-sm text-label-sm">Delayed</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-2">Traffic congestion on Pine St (+4m) • 41 students</p>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full bg-secondary rounded-full w-[54%]"></div>
+</div>
+</div>
+<!-- Item 3: On Time -->
+<div class="p-3 rounded-xl bg-surface-container-low/80 border border-outline-variant/20 hover:bg-surface-bright/30 transition-colors">
+<div class="flex items-center justify-between mb-1.5">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-label-lg text-label-lg text-on-surface">BUS-205 • RT-E12</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-tertiary/15 text-tertiary font-label-sm text-label-sm">On Time</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-2">Approaching Westview Elementary • 36 students</p>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full bg-tertiary rounded-full w-[92%]"></div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+</main>
+<!-- BottomNavBar (macOS / Rivian-inspired Floating Glass Dock) -->
+<nav aria-label="Primary Fleet Navigation" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-surface-container/80 dark:bg-surface-container/80 backdrop-blur-md border border-outline-variant/30 dark:border-outline-variant/30 shadow-lg dark:shadow-none max-w-[calc(100%-2rem)] overflow-x-auto no-scrollbar">
+<!-- 1. Dispatch (Active) -->
+<a class="flex flex-col items-center justify-center bg-primary-container/20 dark:bg-primary-container/20 text-primary-container dark:text-primary-container rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 transition-transform duration-200 active:scale-95" href="#" title="Dispatch">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Dispatch</span>
+</a>
+<!-- 2. Live Map -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Live Map">
+<span class="material-symbols-outlined text-[20px]">map</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Live Map</span>
+</a>
+<!-- 3. Trips -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Trips">
+<span class="material-symbols-outlined text-[20px]">route</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Trips</span>
+</a>
+<!-- 4. Buses -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Buses">
+<span class="material-symbols-outlined text-[20px]">directions_bus</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Buses</span>
+</a>
+<!-- 5. Routes -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Routes">
+<span class="material-symbols-outlined text-[20px]">alt_route</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Routes</span>
+</a>
+<!-- 6. Drivers -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Drivers">
+<span class="material-symbols-outlined text-[20px]">badge</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Drivers</span>
+</a>
+<!-- 7. Students -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Students">
+<span class="material-symbols-outlined text-[20px]">school</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Students</span>
+</a>
+<!-- 8. Incidents -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Incidents">
+<span class="material-symbols-outlined text-[20px]">warning</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Incidents</span>
+</a>
+<!-- 9. Notifications -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Notifications">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Notifications</span>
+</a>
+<!-- 10. Settings -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant rounded-full p-2.5 hover:scale-110 hover:bg-surface-bright/40 dark:hover:bg-surface-bright/40 hover:text-on-surface dark:hover:text-on-surface transition-transform duration-200 active:scale-95" href="#" title="Settings">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span class="font-label-sm text-label-sm mt-0.5 hidden md:block">Settings</span>
+</a>
+</nav>
+</body></html>

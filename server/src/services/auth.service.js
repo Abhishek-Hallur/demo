@@ -1,0 +1,322 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import bcrypt from 'bcryptjs';
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+import { UPLOADS_DIR } from '../middleware/upload.js';
+import { RefreshToken } from '../models/RefreshToken.js';
+import { Notification } from '../models/Notification.js';
+import { Student } from '../models/Student.js';
+import { User } from '../models/User.js';
+import { ApiError } from '../utils/ApiError.js';
+import { normalizeIndianMobile } from '../utils/indianPhone.js';
+import { generateOpaqueToken, hashToken, signAccessToken } from '../utils/tokens.js';
+
+const BCRYPT_ROUNDS = 10;
+
+async function issueAuthTokens(user) {
+  const accessToken = signAccessToken(user);
+  const rawRefreshToken = generateOpaqueToken();
+  const tokenHash = hashToken(rawRefreshToken);
+  const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
+
+  await RefreshToken.create({
+    userId: user._id,
+    tokenHash,
+    expiresAt
+  });
+
+  return { accessToken, refreshToken: rawRefreshToken, expiresAt };
+}
+
+export function sanitizeUser(userDoc) {
+  const obj = typeof userDoc.toObject === 'function' ? userDoc.toObject() : { ...userDoc };
+  delete obj.passwordHash;
+  delete obj.resetTokenHash;
+  delete obj.resetTokenExpiresAt;
+  delete obj.__v;
+  return obj;
+}
+
+export async function registerUser({ name, email, password, phone, applicantType, studentCode, relationshipToStudent, consent }) {
+  const existing = await User.findOne({ email }).select('_id').lean();
+  if (existing) {
+    throw new ApiError(409, 'EMAIL_EXISTS', 'An account with this email already exists', {
+      email: ['Email is already registered']
+    });
+  }
+
+  const student = await Student.findOne({ studentCode: String(studentCode).trim().toUpperCase(), isActive: true })
+    .select('_id studentCode emergencyContact parentId')
+    .lean();
+  const submittedMobile = normalizeIndianMobile(phone);
+  const rosterMobile = normalizeIndianMobile(student?.emergencyContact?.phone);
+  if (!student || !submittedMobile || submittedMobile !== rosterMobile) {
+    throw new ApiError(400, 'STUDENT_RECORD_MISMATCH', 'The student ID and mobile number do not match the school record. Check both and try again.', {
+      studentCode: ['Enter the student ID given by the school'],
+      phone: ['Enter the same mobile number you gave the school']
+    });
+  }
+  if (!consent) {
+    throw new ApiError(400, 'CONSENT_REQUIRED', 'Consent is required before registration can be submitted');
+  }
+
+  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const user = await User.create({
+    name,
+    email,
+    passwordHash,
+    role: applicantType === 'college_student' ? 'student' : 'parent',
+    phone,
+    isActive: true,
+    approvalStatus: 'pending',
+    accountType: applicantType,
+    registrationStudentId: student._id,
+    registrationStudentCode: student.studentCode,
+    relationshipToStudent: applicantType === 'college_student' ? 'Self' : relationshipToStudent || '',
+    consentAt: new Date(),
+    consentVersion: 'transport-account-consent-v1'
+  });
+
+  const approvers = await User.find({ role: { $in: ['admin', 'manager'] }, isActive: true })
+    .select('_id')
+    .lean();
+  const notice = {
+    type: 'account_status',
+    title: 'Registration request submitted',
+    message: 'Your account request is waiting for the school to check it. You can see updates on the account status page.',
+    relatedStudentId: student._id
+  };
+  await Notification.insertMany([
+    { recipientId: user._id, ...notice },
+    ...approvers.map(({ _id }) => ({
+      recipientId: _id,
+      type: 'account_status',
+      title: 'New account approval request',
+      message: `${user.name} asked to use student ID ${student.studentCode}. Check the student ID and saved mobile number.`,
+      relatedStudentId: student._id
+    }))
+  ]);
+
+  const tokens = await issueAuthTokens(user);
+  return { user: sanitizeUser(user), ...tokens };
+}
+
+export async function getApprovalStatus(userId) {
+  const user = await User.findById(userId)
+    .select('approvalStatus accountType registrationStudentCode updatedAt')
+    .populate('registrationStudentId', 'fullName studentCode')
+    .lean();
+  if (!user) throw new ApiError(404, 'NOT_FOUND', 'Account not found');
+  const latestNotice = await Notification.findOne({ recipientId: userId, type: 'account_status' })
+    .sort({ createdAt: -1 })
+    .select('title message createdAt')
+    .lean();
+  return { ...user, latestNotice };
+}
+
+export async function loginUser({ email, password }) {
+  const user = await User.findOne({ email }).select('+passwordHash');
+  if (!user) {
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+  }
+
+  if (!user.isActive) {
+    throw new ApiError(403, 'ACCOUNT_DISABLED', 'Your account has been deactivated');
+  }
+
+  const passwordMatches = await bcrypt.compare(password, user.passwordHash);
+  if (!passwordMatches) {
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+  }
+
+  const tokens = await issueAuthTokens(user);
+  return { user: sanitizeUser(user), ...tokens };
+}
+
+export async function refreshSession(rawRefreshToken) {
+  if (!rawRefreshToken) {
+    throw new ApiError(401, 'UNAUTHORIZED', 'Refresh token is missing');
+  }
+
+  const tokenHash = hashToken(rawRefreshToken);
+  const stored = await RefreshToken.findOne({ tokenHash });
+
+  if (!stored || stored.revokedAt || stored.expiresAt <= new Date()) {
+    throw new ApiError(401, 'INVALID_REFRESH_TOKEN', 'Session expired, please log in again');
+  }
+
+  const user = await User.findById(stored.userId).lean();
+  if (!user || !user.isActive) {
+    throw new ApiError(401, 'UNAUTHORIZED', 'Account is inactive or no longer exists');
+  }
+
+  stored.revokedAt = new Date();
+  await stored.save();
+
+  const tokens = await issueAuthTokens(user);
+  return { user: sanitizeUser(user), ...tokens };
+}
+
+export async function logoutSession(rawRefreshToken) {
+  if (!rawRefreshToken) return;
+  const tokenHash = hashToken(rawRefreshToken);
+  await RefreshToken.updateOne(
+    { tokenHash, revokedAt: null },
+    { $set: { revokedAt: new Date() } }
+  );
+}
+
+export async function getUserProfile(userId) {
+  const user = await User.findById(userId).lean();
+  if (!user) {
+    throw new ApiError(404, 'NOT_FOUND', 'User not found');
+  }
+  return sanitizeUser(user);
+}
+
+export async function updateUserProfile(userId, updates) {
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: updates },
+    { new: true, runValidators: true }
+  ).lean();
+
+  if (!user) {
+    throw new ApiError(404, 'NOT_FOUND', 'User not found');
+  }
+  return sanitizeUser(user);
+}
+
+async function unlinkLocalUpload(uploadUrl) {
+  if (!uploadUrl || !uploadUrl.startsWith('/uploads/')) return;
+  const safeName = path.basename(uploadUrl);
+  if (!safeName || safeName === '.' || safeName === '..') return;
+  const filePath = path.join(UPLOADS_DIR, safeName);
+  try {
+    await fs.unlink(filePath);
+  } catch {
+    // Ignore missing files on disk during cleanup
+  }
+}
+
+export async function updateUserAvatar(userId, file) {
+  if (!file) {
+    throw new ApiError(400, 'FILE_REQUIRED', 'Please choose an image file to upload', {
+      avatar: ['Please select a JPEG, PNG, or WebP image']
+    });
+  }
+
+  const existing = await User.findById(userId).select('avatarUrl').lean();
+  if (!existing) {
+    await unlinkLocalUpload(`/uploads/${file.filename}`);
+    throw new ApiError(404, 'NOT_FOUND', 'User not found');
+  }
+
+  const nextAvatarUrl = `/uploads/${file.filename}`;
+  const updated = await User.findByIdAndUpdate(
+    userId,
+    { $set: { avatarUrl: nextAvatarUrl } },
+    { new: true, runValidators: true }
+  ).lean();
+
+  if (existing.avatarUrl && existing.avatarUrl !== nextAvatarUrl) {
+    await unlinkLocalUpload(existing.avatarUrl);
+  }
+
+  return sanitizeUser(updated);
+}
+
+export async function removeUserAvatar(userId) {
+  const existing = await User.findById(userId).select('avatarUrl').lean();
+  if (!existing) {
+    throw new ApiError(404, 'NOT_FOUND', 'User not found');
+  }
+
+  const updated = await User.findByIdAndUpdate(
+    userId,
+    { $set: { avatarUrl: '' } },
+    { new: true, runValidators: true }
+  ).lean();
+
+  if (existing.avatarUrl) {
+    await unlinkLocalUpload(existing.avatarUrl);
+  }
+
+  return sanitizeUser(updated);
+}
+
+export async function changeUserPassword(userId, { currentPassword, newPassword }) {
+  const user = await User.findById(userId).select('+passwordHash');
+  if (!user) {
+    throw new ApiError(404, 'NOT_FOUND', 'User not found');
+  }
+
+  const matches = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!matches) {
+    throw new ApiError(400, 'INVALID_PASSWORD', 'Current password is incorrect', {
+      currentPassword: ['Current password is incorrect']
+    });
+  }
+
+  user.passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  await user.save();
+
+  await RefreshToken.updateMany(
+    { userId: user._id, revokedAt: null },
+    { $set: { revokedAt: new Date() } }
+  );
+}
+
+export async function requestPasswordReset(email) {
+  const user = await User.findOne({ email });
+  if (!user) {
+    return {
+      message: 'If an account matches that email, password reset instructions have been generated.'
+    };
+  }
+
+  const rawToken = generateOpaqueToken().slice(0, 32);
+  user.resetTokenHash = hashToken(rawToken);
+  user.resetTokenExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+  await user.save();
+
+  logger.info(
+    {
+      email: user.email,
+      ...(env.isProd ? {} : { devResetToken: rawToken })
+    },
+    'Password reset requested'
+  );
+
+  return {
+    message: 'If an account matches that email, password reset instructions have been generated.',
+    ...(env.isProd ? {} : { devResetToken: rawToken })
+  };
+}
+
+export async function resetUserPassword({ token, newPassword }) {
+  const resetTokenHash = hashToken(token);
+  const user = await User.findOne({
+    resetTokenHash,
+    resetTokenExpiresAt: { $gt: new Date() }
+  }).select('+passwordHash +resetTokenHash +resetTokenExpiresAt');
+
+  if (!user) {
+    throw new ApiError(400, 'INVALID_RESET_TOKEN', 'Reset token is invalid or has expired', {
+      token: ['Reset token is invalid or has expired']
+    });
+  }
+
+  user.passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  user.resetTokenHash = undefined;
+  user.resetTokenExpiresAt = undefined;
+  await user.save();
+
+  await RefreshToken.updateMany(
+    { userId: user._id, revokedAt: null },
+    { $set: { revokedAt: new Date() } }
+  );
+
+  return { message: 'Password has been reset successfully' };
+}

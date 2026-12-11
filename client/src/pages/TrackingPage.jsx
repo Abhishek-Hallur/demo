@@ -1,0 +1,441 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bus, Clock, Gauge, Navigation, Pause, Phone, Play, RefreshCw, UserCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api, getApiErrorMessage } from '../api/client.js';
+import { Badge, StopEtaBadge } from '../components/Badge.jsx';
+import { Button } from '../components/Button.jsx';
+import { Card, StatCard } from '../components/Card.jsx';
+import { CorridorAreaChart, StopEtaTelemetryChart } from '../components/Figures.jsx';
+import { FleetMap } from '../components/FleetMap.jsx';
+import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/StateBlocks.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+
+export function TrackingPage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [selectedBusId, setSelectedBusId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [autoSimulate, setAutoSimulate] = useState(false);
+  const [banner, setBanner] = useState('');
+  const [actionError, setActionError] = useState('');
+
+  const trackingQuery = useQuery({
+    queryKey: ['tracking', 'live'],
+    queryFn: async () => {
+      const res = await api.get('/tracking/live');
+      return res.data.data;
+    },
+    refetchInterval: 8000
+  });
+
+  const buses = trackingQuery.data?.buses || [];
+  const activeTrips = trackingQuery.data?.activeTrips || [];
+
+  const enrichedBuses = buses.map((b) => {
+    const trip = activeTrips.find((t) => String(t.busId?._id || t.busId) === String(b._id));
+    return {
+      ...b,
+      activeTrip: trip || null,
+      isDelayed: trip?.status === 'delayed'
+    };
+  });
+
+  const filteredBuses = enrichedBuses.filter((b) => {
+    if (statusFilter === 'delayed') return b.isDelayed;
+    if (statusFilter === 'on_time') return !b.isDelayed;
+    return true;
+  });
+
+  const activeBus =
+    filteredBuses.find((b) => String(b._id) === String(selectedBusId)) ||
+    enrichedBuses.find((b) => String(b._id) === String(selectedBusId)) ||
+    filteredBuses[0] ||
+    enrichedBuses[0] ||
+    null;
+
+  const activeTripForBus = activeTrips.find(
+    (t) => String(t.busId?._id || t.busId) === String(activeBus?._id)
+  );
+
+  const tripDetailQuery = useQuery({
+    queryKey: ['trip', activeTripForBus?._id],
+    enabled: Boolean(activeTripForBus?._id),
+    queryFn: async () => {
+      const res = await api.get(`/trips/${activeTripForBus._id}`);
+      return res.data.data;
+    },
+    refetchInterval: 8000
+  });
+
+  const simulateMutation = useMutation({
+    mutationFn: async (tripId) => {
+      const res = await api.post(`/trips/${tripId}/simulate-step`, {});
+      return res.data.data;
+    },
+    onSuccess: () => {
+      setActionError('');
+      queryClient.invalidateQueries({ queryKey: ['tracking', 'live'] });
+      if (activeTripForBus?._id) {
+        queryClient.invalidateQueries({ queryKey: ['trip', activeTripForBus._id] });
+      }
+      setBanner('Simulated GPS position updated along route.');
+    },
+    onError: (err) => {
+      setAutoSimulate(false);
+      setActionError(getApiErrorMessage(err, 'Failed to step GPS simulation'));
+    }
+  });
+
+  const canSimulate = ['driver', 'manager', 'admin'].includes(user?.role);
+
+  useEffect(() => {
+    if (!autoSimulate || !activeTripForBus?._id || !canSimulate) return;
+    const id = setInterval(() => {
+      simulateMutation.mutate(activeTripForBus._id);
+    }, 4500);
+    return () => clearInterval(id);
+  }, [autoSimulate, activeTripForBus?._id, canSimulate]);
+
+  if (trackingQuery.isLoading) {
+    return <LoadingState rows={4} label="Loading live fleet coordinates" />;
+  }
+
+  if (trackingQuery.isError && !trackingQuery.data) {
+    return (
+      <ErrorState
+        message={getApiErrorMessage(trackingQuery.error)}
+        onRetry={() => trackingQuery.refetch()}
+      />
+    );
+  }
+
+  const selectedRoute =
+    tripDetailQuery.data?.trip?.routeId || activeBus?.assignedRouteId || null;
+  const stopEtas = tripDetailQuery.data?.stopEtas || [];
+  const allRoutes = [];
+  const seenRouteIds = new Set();
+  for (const b of enrichedBuses) {
+    if (b.assignedRouteId?._id && !seenRouteIds.has(String(b.assignedRouteId._id))) {
+      seenRouteIds.add(String(b.assignedRouteId._id));
+      allRoutes.push(b.assignedRouteId);
+    }
+  }
+
+  const activeSpeed = Math.round(
+    (activeTripForBus?.currentLocation || activeBus?.currentLocation)?.speedKmh ?? 0
+  );
+  const approachingStop = stopEtas.find((s) => s.status === 'approaching') || null;
+  const passedStops = stopEtas.filter((s) => s.status === 'passed').length;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div className="page-header" style={{ marginBottom: 0 }}>
+        <div>
+          <p className="page-eyebrow">
+            <span className={`status-dot ${trackingQuery.isError ? 'status-dot-red' : 'status-dot-green'}`} aria-hidden="true" />
+            {trackingQuery.isError ? 'Reconnecting to GPS feed' : `GPS feed · updated ${Math.max(0, Math.floor((Date.now() - trackingQuery.dataUpdatedAt) / 1000))} sec ago`}
+          </p>
+          <h1 className="page-title">Live bus locations</h1>
+          <p className="page-subtitle">
+            {user?.role === 'parent'
+              ? 'Live route and bus location assigned to your children'
+              : 'Monitor active buses, route stop progress, and simulated GPS movement'}
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {autoSimulate ? <Badge tone="amber" dot="amber">Auto-simulate active</Badge> : null}
+          <Button variant="ghost" size="sm" onClick={() => trackingQuery.refetch()}>
+            <RefreshCw size={16} strokeWidth={1.5} />
+            <span>Refresh</span>
+          </Button>
+          {canSimulate && activeTripForBus && ['in_progress', 'delayed'].includes(activeTripForBus.status) ? (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={simulateMutation.isPending}
+                onClick={() => simulateMutation.mutate(activeTripForBus._id)}
+              >
+                <Navigation size={16} strokeWidth={1.5} />
+                <span>Step GPS</span>
+              </Button>
+              <Button
+                variant={autoSimulate ? 'danger' : 'primary'}
+                size="sm"
+                aria-pressed={autoSimulate}
+                onClick={() => setAutoSimulate((v) => !v)}
+              >
+                {autoSimulate ? <Pause size={16} strokeWidth={1.5} /> : <Play size={16} strokeWidth={1.5} />}
+                <span>{autoSimulate ? 'Stop auto-sim' : 'Auto-simulate'}</span>
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      <SuccessBanner message={banner} onDismiss={() => setBanner('')} />
+      {actionError ? <ErrorState title="Simulation error" message={actionError} /> : null}
+      {trackingQuery.isError && trackingQuery.data ? (
+        <div role="status" className="alert alert-warning" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <span>GPS connection interrupted. Showing the last received positions while the feed retries.</span>
+          <Button variant="secondary" size="sm" onClick={() => trackingQuery.refetch()}><RefreshCw size={15} />Retry now</Button>
+        </div>
+      ) : null}
+
+      {buses.length === 0 ? (
+        <EmptyState
+          title="No buses assigned to track"
+          description="Once a bus and route are assigned, live coordinates will appear on the map."
+        />
+      ) : (
+        <>
+          {activeBus ? (
+            <div className="grid-kpi">
+              <StatCard
+                label="Selected vehicle"
+                value={activeBus.busNumber}
+                hint={activeBus.plateNumber || 'School fleet'}
+                dotTone={activeBus.isDelayed ? 'amber' : 'green'}
+                icon={Bus}
+                iconTone={activeBus.isDelayed ? 'amber' : 'primary'}
+              />
+              <StatCard
+                label="Live speed"
+                value={`${activeSpeed} km/h`}
+                hint={selectedRoute?.code || selectedRoute?.name || 'No route assigned'}
+                icon={Gauge}
+                iconTone="green"
+              />
+              <StatCard
+                label="Time to next stop"
+                value={approachingStop ? `${approachingStop.etaMinutes} min` : stopEtas.length ? 'Done' : '—'}
+                hint={
+                  approachingStop
+                    ? `${approachingStop.name} (${passedStops}/${stopEtas.length})`
+                    : stopEtas.length
+                      ? `${passedStops}/${stopEtas.length} stops cleared`
+                      : 'No active trip'
+                }
+                icon={Clock}
+                iconTone="amber"
+              />
+              <Card style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
+                <span style={{ fontSize: '0.8125rem', fontWeight: 400, color: 'var(--text-secondary)' }}>
+                  Driver &amp; trip
+                </span>
+                <div
+                  className="font-display"
+                  style={{ fontSize: '1.125rem', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                >
+                  {activeBus.driverId?.name || 'Unassigned'}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {activeBus.driverId?.phone ? (
+                    <a
+                      href={`tel:${activeBus.driverId.phone}`}
+                      className="inline-action-link"
+                      style={{ fontSize: '0.75rem' }}
+                    >
+                      <Phone size={16} strokeWidth={1.5} aria-hidden="true" /> Call
+                    </a>
+                  ) : null}
+                  {activeTripForBus && user?.role !== 'parent' ? (
+                    <Link
+                      to={`/trips/${activeTripForBus._id}`}
+                      className="inline-action-link"
+                      style={{ fontSize: '0.75rem' }}
+                    >
+                      Trip sheet
+                    </Link>
+                  ) : null}
+                </div>
+              </Card>
+            </div>
+          ) : null}
+
+          <div className="grid-split">
+            <Card style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10
+                }}
+              >
+                <div>
+                  <h2 className="font-display" style={{ margin: 0, fontSize: '1.125rem', fontWeight: 600 }}>
+                    {activeBus ? `${activeBus.busNumber} · ${selectedRoute?.name || 'Unassigned corridor'}` : 'Fleet map'}
+                  </h2>
+                  <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    {activeSpeed} km/h &middot; {filteredBuses.length} vehicle{filteredBuses.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'all', label: `All (${enrichedBuses.length})` },
+                    { id: 'on_time', label: 'On time' },
+                    { id: 'delayed', label: 'Delayed' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`chip-pill ${statusFilter === opt.id ? 'active' : ''}`}
+                      aria-pressed={statusFilter === opt.id}
+                      onClick={() => setStatusFilter(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ flex: 1 }}>
+                <FleetMap
+                  buses={filteredBuses}
+                  route={selectedRoute}
+                  routes={allRoutes}
+                  stopEtas={stopEtas}
+                  selectedBusId={activeBus?._id || null}
+                  height="clamp(360px, 50vh, 520px)"
+                  onSelectBus={(bus) => setSelectedBusId(bus._id)}
+                />
+              </div>
+            </Card>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <Card>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <h2 className="font-display" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>
+                    Tracked vehicles
+                  </h2>
+                  <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    {filteredBuses.length} online
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
+                  {filteredBuses.length === 0 ? (
+                    <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', padding: '12px 0' }}>
+                      No vehicles match the selected filter.
+                    </div>
+                  ) : (
+                    filteredBuses.map((bus) => {
+                      const trip = bus.activeTrip;
+                      const isSelected = activeBus?._id === bus._id;
+                      const totalStops = trip?.routeId?.stops?.length || bus.assignedRouteId?.stops?.length || 1;
+                      const pct = trip ? Math.min(100, Math.round(((trip.currentStopOrder || 0) / totalStops) * 100)) : 0;
+
+                      return (
+                        <button
+                          key={bus._id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => setSelectedBusId(bus._id)}
+                          style={{
+                            textAlign: 'left',
+                            padding: 12,
+                            borderRadius: 'var(--radius-control)',
+                            border: isSelected ? '1.5px solid var(--primary-border)' : 'var(--border-hairline)',
+                            backgroundColor: isSelected ? 'var(--primary-fixed)' : 'var(--bg-low)',
+                            color: 'var(--text-primary)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                            transition: 'border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, width: '100%' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                              <span
+                                className={`status-dot ${bus.isDelayed ? 'status-dot-amber' : 'status-dot-green'}`}
+                                aria-hidden="true"
+                              />
+                              <span className="mono" style={{ fontWeight: 600, fontSize: '0.85rem' }}>
+                                {bus.busNumber}
+                              </span>
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {bus.assignedRouteId?.code || bus.assignedRouteId?.name || 'No route'}
+                              </span>
+                            </div>
+                            <Badge status={bus.telemetryStatus || bus.status} />
+                            {trip?.status === 'delayed' ? <Badge status="delayed" /> : null}
+                          </div>
+
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: 'var(--text-muted)', width: '100%' }}>
+                            <span>{bus.driverId?.name || 'No driver assigned'}</span>
+                            <span className="mono">{Math.round(bus.currentLocation?.speedKmh ?? 0)} km/h · {bus.lastSignalAt ? new Date(bus.lastSignalAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'No signal'}</span>
+                          </div>
+
+                          {trip ? (
+                            <div style={{ width: '100%', height: 4, borderRadius: 4, backgroundColor: 'var(--bg-surface)', overflow: 'hidden' }}>
+                              <div
+                                style={{
+                                  width: `${pct}%`,
+                                  height: '100%',
+                                  backgroundColor: bus.isDelayed ? 'var(--amber)' : 'var(--primary)',
+                                  borderRadius: 4
+                                }}
+                              />
+                            </div>
+                          ) : null}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </Card>
+
+              <Card>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <div>
+                    <h2 className="font-display" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>
+                      {stopEtas.length > 0 ? `Stop ETAs (${selectedRoute?.code || activeBus?.busNumber})` : 'Fleet speed'}
+                    </h2>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                      {stopEtas.length > 0 ? 'Minutes remaining per stop' : 'Velocity by vehicle (km/h)'}
+                    </span>
+                  </div>
+                </div>
+                {stopEtas.length > 0 ? (
+                  <StopEtaTelemetryChart stopEtas={stopEtas} />
+                ) : (
+                  <CorridorAreaChart
+                    buses={filteredBuses}
+                    trips={activeTrips}
+                    selectedBusId={activeBus?._id || null}
+                    onSelectBusId={(id) => setSelectedBusId(id)}
+                  />
+                )}
+              </Card>
+
+              {stopEtas.length > 0 ? (
+                <Card>
+                  <h2 className="font-display" style={{ margin: '0 0 12px 0', fontSize: '1.05rem', fontWeight: 600 }}>
+                    Stop ETAs ({selectedRoute?.code || 'Route'})
+                  </h2>
+                  <div className="stop-timeline">
+                    {stopEtas.map((s) => (
+                      <div
+                        key={s.stopId}
+                        className={`stop-timeline-item ${s.status === 'approaching' ? 'is-highlighted' : ''}`}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span className="mono" style={{ fontWeight: 600, color: 'var(--primary)' }}>#{s.order}</span>
+                          <span style={{ fontWeight: 600 }}>{s.name}</span>
+                        </div>
+                        <StopEtaBadge status={s.status} etaMinutes={s.etaMinutes} />
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              ) : null}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

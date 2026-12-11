@@ -1,0 +1,96 @@
+import mongoose from 'mongoose';
+
+const driverMetaSchema = new mongoose.Schema(
+  {
+    licenseNumber: { type: String, trim: true, maxlength: 40 },
+    licenseExpiry: { type: Date }
+  },
+  { _id: false }
+);
+
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Name is required'],
+      trim: true,
+      minlength: 2,
+      maxlength: 80
+    },
+    email: {
+      type: String,
+      required: [true, 'Email is required'],
+      trim: true,
+      lowercase: true,
+      match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address']
+    },
+    passwordHash: {
+      type: String,
+      required: true,
+      select: false
+    },
+    role: {
+      type: String,
+      enum: ['parent', 'student', 'driver', 'manager', 'admin'],
+      default: 'parent',
+      required: true
+    },
+    phone: {
+      type: String,
+      trim: true,
+      maxlength: 30
+    },
+    avatarUrl: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    isActive: {
+      type: Boolean,
+      default: true
+    },
+    approvalStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected', 'suspended'],
+      default: 'approved',
+      index: true
+    },
+    accountType: { type: String, enum: ['school_parent', 'college_student'], default: null },
+    registrationStudentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', default: null },
+    registrationStudentCode: { type: String, trim: true, uppercase: true, default: '' },
+    relationshipToStudent: { type: String, trim: true, maxlength: 40, default: '' },
+    consentAt: { type: Date, default: null },
+    consentVersion: { type: String, maxlength: 40, default: '' },
+    approvalReviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    approvalReviewedAt: { type: Date, default: null },
+    driverMeta: {
+      type: driverMetaSchema,
+      default: undefined
+    },
+    resetTokenHash: {
+      type: String,
+      select: false
+    },
+    resetTokenExpiresAt: {
+      type: Date,
+      select: false
+    }
+  },
+  {
+    timestamps: true,
+    toJSON: {
+      transform(_doc, ret) {
+        delete ret.passwordHash;
+        delete ret.resetTokenHash;
+        delete ret.resetTokenExpiresAt;
+        delete ret.__v;
+        return ret;
+      }
+    }
+  }
+);
+
+userSchema.index({ email: 1 }, { unique: true });
+userSchema.index({ role: 1, isActive: 1 });
+
+export const User = mongoose.model('User', userSchema);

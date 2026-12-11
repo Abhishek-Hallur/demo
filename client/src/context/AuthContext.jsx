@@ -1,147 +1,102 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import axios from 'axios'
-import { toast } from 'react-toastify'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { api, registerUnauthorizedHandler, setAccessToken } from '../api/client.js';
 
-// ─── Context ──────────────────────────────────────────────────────────────────
+const AuthContext = createContext(null);
 
-const AuthContext = createContext(null)
+let inFlightInitialRefresh = null;
 
-// ─── Helper: decode JWT payload ──────────────────────────────────────────────
-
-/**
- * Decode the payload portion of a JWT without verifying the signature.
- * Returns the parsed object or null on failure.
- */
-const decodeJWT = (token) => {
-  try {
-    const base64Url = token.split('.')[1]
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    )
-    return JSON.parse(jsonPayload)
-  } catch {
-    return null
+function refreshSessionOnce() {
+  if (!inFlightInitialRefresh) {
+    inFlightInitialRefresh = api.post('/auth/refresh').finally(() => {
+      inFlightInitialRefresh = null;
+    });
   }
+  return inFlightInitialRefresh;
 }
 
-/**
- * Check whether a decoded JWT payload has expired.
- * Returns true if the token is still valid.
- */
-const isTokenValid = (decoded) => {
-  if (!decoded || !decoded.exp) return false
-  return decoded.exp * 1000 > Date.now()
-}
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [isInitializing, setIsInitializing] = useState(true);
 
-// ─── Provider ─────────────────────────────────────────────────────────────────
+  const clearSession = useCallback(() => {
+    setAccessToken(null);
+    setUser(null);
+  }, []);
 
-export const AuthProvider = ({ children }) => {
-  const [token, setToken] = useState(null)
-  const [user, setUser] = useState(null) // Decoded JWT payload: { id, role, name, email }
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [loading, setLoading] = useState(true) // Initial hydration check
-
-  // ── On mount: restore session from localStorage ───────────────────────────
   useEffect(() => {
-    const storedToken = localStorage.getItem('saferide_token')
-    if (storedToken) {
-      const decoded = decodeJWT(storedToken)
-      if (isTokenValid(decoded)) {
-        setToken(storedToken)
-        setUser(decoded)
-        setIsAuthenticated(true)
-        axios.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`
-      } else {
-        localStorage.removeItem('saferide_token')
+    registerUnauthorizedHandler(clearSession);
+  }, [clearSession]);
+
+  useEffect(() => {
+    let active = true;
+    async function restoreSession() {
+      try {
+        const res = await refreshSessionOnce();
+        if (!active) return;
+        const { accessToken, user: refreshedUser } = res.data.data;
+        setAccessToken(accessToken);
+        setUser(refreshedUser);
+      } catch {
+        if (!active) return;
+        clearSession();
+      } finally {
+        if (active) setIsInitializing(false);
       }
     }
-    setLoading(false)
-  }, [])
-
-  // ── Login ─────────────────────────────────────────────────────────────────
-  const login = useCallback(async (email, password) => {
-    const response = await axios.post('/api/auth/login', { email, password })
-    const { token: newToken } = response.data
-
-    const decoded = decodeJWT(newToken)
-
-    localStorage.setItem('saferide_token', newToken)
-    axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`
-
-    setToken(newToken)
-    setUser(decoded)
-    setIsAuthenticated(true)
-
-    return decoded
-  }, [])
-
-  // ── Logout ────────────────────────────────────────────────────────────────
-  const logout = useCallback(() => {
-    localStorage.removeItem('saferide_token')
-    delete axios.defaults.headers.common['Authorization']
-    setToken(null)
-    setUser(null)
-    setIsAuthenticated(false)
-  }, [])
-
-  // ── Global 401 response interceptor ───────────────────────────────────────
-  useEffect(() => {
-    const interceptorId = axios.interceptors.response.use(
-      (response) => response,
-      (error) => {
-        const status = error?.response?.status
-        const requestUrl = String(error?.config?.url || '')
-        const isAuthEndpoint =
-          requestUrl.includes('/api/auth/login') ||
-          requestUrl.includes('/api/auth/register')
-
-        if (status === 401 && !isAuthEndpoint) {
-          const hadToken = Boolean(localStorage.getItem('saferide_token'))
-          logout()
-          if (hadToken) {
-            toast.error('Session expired, sign in again', {
-              toastId: 'saferide-session-expired',
-            })
-          }
-        }
-        return Promise.reject(error)
-      }
-    )
-
+    restoreSession();
     return () => {
-      axios.interceptors.response.eject(interceptorId)
+      active = false;
+    };
+  }, [clearSession]);
+
+  const login = useCallback(async (credentials) => {
+    const res = await api.post('/auth/login', credentials);
+    const { accessToken, user: loggedInUser } = res.data.data;
+    setAccessToken(accessToken);
+    setUser(loggedInUser);
+    return loggedInUser;
+  }, []);
+
+  const register = useCallback(async (payload) => {
+    const res = await api.post('/auth/register', payload);
+    const { accessToken, user: registeredUser } = res.data.data;
+    setAccessToken(accessToken);
+    setUser(registeredUser);
+    return registeredUser;
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await api.post('/auth/logout');
+    } finally {
+      clearSession();
     }
-  }, [logout])
+  }, [clearSession]);
 
-  const updateUser = useCallback((updatedFields) => {
-    setUser((prev) => (prev ? { ...prev, ...updatedFields } : updatedFields))
-  }, [])
+  const refreshProfile = useCallback(async () => {
+    const res = await api.get('/auth/me');
+    setUser(res.data.data.user);
+    return res.data.data.user;
+  }, []);
 
-  const value = {
-    token,
-    user,
-    isAuthenticated,
-    loading,
-    login,
-    logout,
-    updateUser,
-  }
+  const value = useMemo(
+    () => ({
+      user,
+      isAuthenticated: Boolean(user),
+      isInitializing,
+      login,
+      register,
+      logout,
+      refreshProfile
+    }),
+    [user, isInitializing, login, register, logout, refreshProfile]
+  );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-// ─── Hook ─────────────────────────────────────────────────────────────────────
-
-export const useAuth = () => {
-  const context = useContext(AuthContext)
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
-  return context
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
 }
-
-export default AuthContext
