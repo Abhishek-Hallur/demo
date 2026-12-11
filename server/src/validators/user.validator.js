@@ -46,8 +46,7 @@ export const accountApprovalQuerySchema = z.object({
 
 export const updateSettingsSchema = z.object({
   schoolName: z.string().trim().min(2).max(120).optional(),
-  supportEmail: z.string().trim().email().optional(),
+  supportEmail: z.string().trim().email().or(z.literal('')).optional(),
   supportPhone: z.string().trim().max(30).optional(),
   delayAlertThresholdMinutes: z.coerce.number().int().min(1).max(120).optional(),
-  simulationStepMeters: z.coerce.number().int().min(50).max(2000).optional()
 });

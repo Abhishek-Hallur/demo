@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Clock, MapPin } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { api, getApiErrorMessage, resolveAssetUrl } from '../api/client.js';
 import { Badge, StopEtaBadge } from '../components/Badge.jsx';
 import { Button } from '../components/Button.jsx';
@@ -24,17 +24,78 @@ export function DriverNavigationScreen() {
   const trackingQuery = useQuery({
     queryKey: ['driver', 'live'],
     queryFn: async () => (await api.get('/tracking/live')).data.data,
-    refetchInterval: 8000
+    refetchInterval: 4000
   });
 
   const bus = trackingQuery.data?.buses?.[0] || null;
   const activeTrip = trackingQuery.data?.activeTrips?.[0] || null;
+  const [gpsState, setGpsState] = useState({ status: 'idle', message: 'Location sharing starts when you start a route.' });
+  const locationRequestInFlight = useRef(false);
+
+  useEffect(() => {
+    const isTripActive = activeTrip && ['in_progress', 'delayed'].includes(activeTrip.status);
+    if (!isTripActive) {
+      setGpsState({ status: 'idle', message: 'Location sharing starts when you start a route.' });
+      return undefined;
+    }
+    if (!navigator.geolocation) {
+      setGpsState({ status: 'error', message: 'This device does not support GPS location.' });
+      return undefined;
+    }
+    if (!window.isSecureContext) {
+      setGpsState({ status: 'error', message: 'GPS needs a secure website. Open SafeRoad using HTTPS.' });
+      return undefined;
+    }
+
+    let mounted = true;
+    setGpsState({ status: 'requesting', message: 'Allow location access to share the bus position.' });
+    const sendDeviceLocation = () => {
+      if (locationRequestInFlight.current) return;
+      locationRequestInFlight.current = true;
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const coords = position.coords;
+          try {
+            await api.patch(`/trips/${activeTrip._id}/location`, {
+              lat: coords.latitude,
+              lng: coords.longitude,
+              speedKmh: coords.speed == null ? null : Math.min(140, Math.max(0, coords.speed * 3.6)),
+              heading: coords.heading == null ? null : coords.heading
+            });
+            if (mounted) setGpsState({ status: 'live', message: `Live location shared · ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` });
+          } catch (error) {
+            if (mounted) setGpsState({ status: 'error', message: getApiErrorMessage(error, 'Could not send GPS location. Check your internet and retry.') });
+          } finally {
+            locationRequestInFlight.current = false;
+          }
+        },
+        (error) => {
+          locationRequestInFlight.current = false;
+          if (!mounted) return;
+          const message = error.code === error.PERMISSION_DENIED
+            ? 'Location permission is off. Allow location in your browser to share the bus position.'
+            : error.code === error.POSITION_UNAVAILABLE
+              ? 'Device GPS is not available. SafeRoad will try again.'
+              : 'GPS took too long to respond. SafeRoad will try again.';
+          setGpsState({ status: 'error', message });
+        },
+        { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+      );
+    };
+
+    sendDeviceLocation();
+    const interval = window.setInterval(sendDeviceLocation, 5000);
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+    };
+  }, [activeTrip?._id, activeTrip?.status]);
 
   const tripDetailQuery = useQuery({
     queryKey: ['trip', activeTrip?._id],
     enabled: Boolean(activeTrip?._id),
     queryFn: async () => (await api.get(`/trips/${activeTrip._id}`)).data.data,
-    refetchInterval: 8000
+    refetchInterval: 4000
   });
 
   const tripAction = useMutation({
@@ -44,7 +105,6 @@ export function DriverNavigationScreen() {
       queryClient.invalidateQueries({ queryKey: ['driver', 'live'] });
       queryClient.invalidateQueries({ queryKey: ['trip', activeTrip?._id] });
       if (action === 'start') setBanner('Route started.');
-      if (action === 'simulate-step') setBanner('Advanced to next stop.');
       if (action === 'complete') setBanner('Route completed.');
     },
     onError: (err) => setActionError(getApiErrorMessage(err, 'Could not update route'))
@@ -123,6 +183,15 @@ export function DriverNavigationScreen() {
         />
       ) : (
         <>
+          <Card style={{ display: 'flex', alignItems: 'center', gap: 10 }} role="status" aria-live="polite">
+            <MapPin size={18} color={gpsState.status === 'live' ? 'var(--emerald-ink)' : gpsState.status === 'error' ? 'var(--danger-ink)' : 'var(--text-muted)'} aria-hidden="true" />
+            <div>
+              <strong style={{ display: 'block', fontSize: '0.9rem' }}>
+                {gpsState.status === 'live' ? 'GPS is sharing' : gpsState.status === 'error' ? 'GPS needs attention' : 'GPS status'}
+              </strong>
+              <span style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{gpsState.message}</span>
+            </div>
+          </Card>
           {/* Next Stop Card */}
           <Card tone="primary" className="card-hero" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
@@ -166,9 +235,6 @@ export function DriverNavigationScreen() {
                 ) : null}
                 {['in_progress', 'delayed'].includes(activeTrip.status) ? (
                   <>
-                    <Button size="lg" loading={tripAction.isPending} onClick={() => tripAction.mutate('simulate-step')}>
-                      Advance to next stop
-                    </Button>
                     <Button
                       size="lg"
                       variant="secondary"

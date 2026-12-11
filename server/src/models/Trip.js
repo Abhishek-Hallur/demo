@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const tripLocationSchema = new mongoose.Schema(
   {
     lat: { type: Number, min: -90, max: 90, required: true },
     lng: { type: Number, min: -180, max: 180, required: true },
-    speedKmh: { type: Number, min: 0, max: 140, default: 0 },
+    speedKmh: { type: Number, min: 0, max: 140, default: null },
     updatedAt: { type: Date, default: Date.now }
   },
   { _id: false }
@@ -108,4 +109,9 @@ tripSchema.index({ busId: 1, startedAt: -1 });
 tripSchema.index({ driverId: 1, status: 1 });
 tripSchema.index({ routeId: 1 });
 
-export const Trip = mongoose.model('Trip', tripSchema);
+export const Trip = registerModel('Trip', tripSchema, 'trips', {
+  busId: { collection: 'buses' },
+  routeId: { collection: 'routes' },
+  driverId: { collection: 'users' },
+  'studentCheckins.studentId': { collection: 'students', arrayField: 'studentCheckins', field: 'studentId' }
+});

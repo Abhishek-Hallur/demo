@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const notificationSchema = new mongoose.Schema(
   {
@@ -69,4 +70,9 @@ const notificationSchema = new mongoose.Schema(
 
 notificationSchema.index({ recipientId: 1, isRead: 1, createdAt: -1 });
 
-export const Notification = mongoose.model('Notification', notificationSchema);
+export const Notification = registerModel('Notification', notificationSchema, 'notifications', {
+  recipientId: { collection: 'users' },
+  relatedStudentId: { collection: 'students' },
+  relatedBusId: { collection: 'buses' },
+  relatedTripId: { collection: 'trips' }
+});

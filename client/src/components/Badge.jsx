@@ -56,6 +56,9 @@ export function StopEtaBadge({ status, etaMinutes }) {
   if (status === 'passed') {
     return <Badge tone="tint">Passed</Badge>;
   }
+  if (etaMinutes == null) {
+    return <Badge tone="soft">Waiting for GPS</Badge>;
+  }
   if (status === 'approaching') {
     return (
       <Badge tone="amber" dot="amber">
@@ -63,5 +66,5 @@ export function StopEtaBadge({ status, etaMinutes }) {
       </Badge>
     );
   }
-  return <Badge tone="soft">Upcoming · ~{etaMinutes} min</Badge>;
+  return <Badge tone="soft">Upcoming · {etaMinutes} min</Badge>;
 }

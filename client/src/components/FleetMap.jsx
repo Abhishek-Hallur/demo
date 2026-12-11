@@ -24,7 +24,7 @@ function createBusIcon(label, isDelayed, speedKmh, isSelected, telemetryStatus =
       ? '0 0 0 5px rgba(185, 28, 28, 0.28), '
       : '0 0 0 5px rgba(21, 128, 61, 0.28), '
     : '';
-  const suffix = isDelayed ? 'Delayed' : `${Math.round(speedKmh ?? 0)} km/h`;
+  const suffix = isDelayed ? 'Delayed' : speedKmh == null ? 'GPS' : `${Math.round(speedKmh)} km/h`;
   const text = `${label} · ${suffix}`;
   const estWidth = Math.max(108, text.length * 7.2 + 34);
 
@@ -245,7 +245,9 @@ export function FleetMap({
         }).addTo(group);
 
         const etaText = eta
-          ? eta.status === 'passed'
+          ? eta.etaMinutes == null && eta.status !== 'passed'
+            ? 'Waiting for GPS'
+            : eta.status === 'passed'
             ? 'Passed'
             : eta.status === 'approaching'
               ? `Approaching · ${eta.etaMinutes} min`
@@ -289,13 +291,13 @@ export function FleetMap({
         busMarkersRef.current.set(String(bus._id), marker);
       }
 
-      const speed = Math.round(bus.currentLocation.speedKmh ?? 0);
+      const speed = bus.currentLocation.speedKmh == null ? 'Speed unavailable' : `${Math.round(bus.currentLocation.speedKmh)} km/h`;
       const routeLabel = bus.assignedRouteId?.code || bus.assignedRouteId?.name || '';
       marker.bindPopup(
         `<div style="min-width:156px">
           <strong>Bus ${escapeHtml(bus.busNumber)}</strong>${bus.isDelayed ? ' <span style="color:var(--danger-ink);font-weight:700">(Delayed)</span>' : ''}
           ${routeLabel ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:2px">Route: ${escapeHtml(routeLabel)}</div>` : ''}
-          <div style="font-size:12px;font-weight:600;margin-top:3px;color:${status === 'offline' ? '#525252' : status === 'idle' ? '#b45309' : 'var(--emerald-ink)'}">${status === 'offline' ? 'Offline' : status === 'idle' ? 'Idle' : 'Active'} · ${speed} km/h</div>
+          <div style="font-size:12px;font-weight:600;margin-top:3px;color:${status === 'offline' ? '#525252' : status === 'idle' ? '#b45309' : 'var(--emerald-ink)'}">${status === 'offline' ? 'Offline' : status === 'idle' ? 'Idle' : 'Active'} · ${speed}</div>
           ${bus.lastSignalAt ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:2px">Last signal: ${escapeHtml(new Date(bus.lastSignalAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }))}</div>` : '<div style="font-size:11px;color:var(--text-secondary);margin-top:2px">No GPS signal received</div>'}
           ${bus.driverId?.name ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:2px">Driver: ${escapeHtml(bus.driverId.name)}</div>` : ''}
         </div>`

@@ -12,7 +12,6 @@ export const strongPasswordSchema = z
 export const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
   email: z.string().trim().email('Please provide a valid email address').toLowerCase(),
-  password: strongPasswordSchema,
   phone: z.string().trim().max(30).transform(formatIndianMobile).refine(Boolean, 'Enter a valid 10-digit Indian mobile number'),
   applicantType: z.enum(['school_parent', 'college_student']),
   studentCode: z.string().trim().toUpperCase().min(2).max(24),

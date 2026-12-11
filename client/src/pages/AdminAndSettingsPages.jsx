@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 import {
   KeyRound,
   Mail,
@@ -23,6 +24,7 @@ import { Pagination } from '../components/Pagination.jsx';
 import { ProfileAvatar } from '../components/ProfileAvatar.jsx';
 import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/StateBlocks.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { getFirebaseAuthMessage, requireFirebaseAuth } from '../firebase.js';
 import { useDebounce } from '../hooks/useDebounce.js';
 
 const ROLE_TABS = [
@@ -461,8 +463,7 @@ export function SettingsPage() {
     schoolName: '',
     supportEmail: '',
     supportPhone: '',
-    delayAlertThresholdMinutes: 5,
-    simulationStepMeters: 350
+    delayAlertThresholdMinutes: 5
   });
   const [banner, setBanner] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -481,8 +482,7 @@ export function SettingsPage() {
         schoolName: settingsQuery.data.schoolName || '',
         supportEmail: settingsQuery.data.supportEmail || '',
         supportPhone: settingsQuery.data.supportPhone || '',
-        delayAlertThresholdMinutes: settingsQuery.data.delayAlertThresholdMinutes ?? 5,
-        simulationStepMeters: settingsQuery.data.simulationStepMeters ?? 350
+        delayAlertThresholdMinutes: settingsQuery.data.delayAlertThresholdMinutes ?? 5
       });
     }
   }, [settingsQuery.data]);
@@ -498,13 +498,22 @@ export function SettingsPage() {
   });
 
   const passwordMutation = useMutation({
-    mutationFn: () => api.post('/auth/change-password', passwords),
+    mutationFn: async () => {
+      if (passwords.newPassword.length < 8 || !/[A-Z]/.test(passwords.newPassword) || !/[a-z]/.test(passwords.newPassword) || !/[0-9]/.test(passwords.newPassword)) {
+        throw new Error('Use 8+ characters with uppercase, lowercase, and a number.');
+      }
+      const auth = requireFirebaseAuth();
+      const currentUser = auth.currentUser;
+      if (!currentUser?.email) throw new Error('Please sign in again before changing your password.');
+      await reauthenticateWithCredential(currentUser, EmailAuthProvider.credential(currentUser.email, passwords.currentPassword));
+      await updatePassword(currentUser, passwords.newPassword);
+    },
     onSuccess: () => {
       setErrorMsg('');
       setPasswords({ currentPassword: '', newPassword: '' });
       setBanner('Password changed successfully.');
     },
-    onError: (err) => setErrorMsg(getApiErrorMessage(err))
+    onError: (err) => setErrorMsg(getFirebaseAuthMessage(err))
   });
 
   const sysMutation = useMutation({
@@ -702,6 +711,7 @@ export function SettingsPage() {
               />
               <Input
                 label="Transport Support Email"
+                placeholder="school@example.in"
                 disabled={user?.role !== 'admin'}
                 value={sysForm.supportEmail}
                 onChange={(e) => setSysForm({ ...sysForm, supportEmail: e.target.value })}
@@ -715,15 +725,6 @@ export function SettingsPage() {
                 value={sysForm.delayAlertThresholdMinutes}
                 onChange={(e) =>
                   setSysForm({ ...sysForm, delayAlertThresholdMinutes: Number(e.target.value) })
-                }
-              />
-              <Input
-                label="Simulated GPS Step (meters)"
-                type="number"
-                disabled={user?.role !== 'admin'}
-                value={sysForm.simulationStepMeters}
-                onChange={(e) =>
-                  setSysForm({ ...sysForm, simulationStepMeters: Number(e.target.value) })
                 }
               />
             </div>

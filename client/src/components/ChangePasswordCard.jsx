@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, getApiErrorMessage } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { getFirebaseAuthMessage, requireFirebaseAuth } from '../firebase.js';
 import { Button } from './Button.jsx';
 import { Card } from './Card.jsx';
 import { Input } from './FormFields.jsx';
@@ -29,7 +30,15 @@ export function ChangePasswordCard() {
       e.preventDefault();
       setErrorMsg('');
       setBanner('');
-      return api.post('/auth/change-password', { currentPassword, newPassword });
+      if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+        throw new Error('Use 8+ characters with uppercase, lowercase, and a number.');
+      }
+      const auth = requireFirebaseAuth();
+      const user = auth.currentUser;
+      if (!user?.email) throw new Error('Please sign in again before changing your password.');
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
+      await updatePassword(user, newPassword);
+      return { data: { data: { message: 'Password updated successfully.' } } };
     },
     onSuccess: (res) => {
       setCurrentPassword('');
@@ -40,7 +49,7 @@ export function ChangePasswordCard() {
         navigate('/login', { replace: true });
       }, 1600);
     },
-    onError: (err) => setErrorMsg(getApiErrorMessage(err, 'Could not update password'))
+    onError: (err) => setErrorMsg(getFirebaseAuthMessage(err))
   });
 
   return (

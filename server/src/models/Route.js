@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const stopSchema = new mongoose.Schema(
   {
@@ -99,4 +100,4 @@ const routeSchema = new mongoose.Schema(
 routeSchema.index({ code: 1 }, { unique: true });
 routeSchema.index({ isActive: 1, direction: 1 });
 
-export const Route = mongoose.model('Route', routeSchema);
+export const Route = registerModel('Route', routeSchema, 'routes');

@@ -1,5 +1,3 @@
-import bcrypt from 'bcryptjs';
-import { connectDb, disconnectDb } from '../config/db.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { Bus } from '../models/Bus.js';
@@ -13,6 +11,9 @@ import { Trip } from '../models/Trip.js';
 import { User } from '../models/User.js';
 
 export async function runSeed({ silent = false } = {}) {
+  if (env.DATABASE_PROVIDER === 'firestore' && !env.isTest) {
+    throw new Error('Sample data reset is blocked for Firestore. Use the test database only.');
+  }
   const log = (...args) => {
     if (!silent) logger.info(...args);
   };
@@ -29,28 +30,23 @@ export async function runSeed({ silent = false } = {}) {
     SystemSetting.deleteMany({})
   ]);
 
-  const passwordHash = await bcrypt.hash('SafeRoad123!', 10);
-
   const [admin, manager, driver1, driver2, driver3, parent1, parent2, parent3] =
     await User.insertMany([
       {
         name: 'Aditi Kulkarni',
         email: 'admin@saferoad.edu',
-        passwordHash,
         role: 'admin',
         phone: '+91 9876543100'
       },
       {
         name: 'Suresh Joshi',
         email: 'manager@saferoad.edu',
-        passwordHash,
         role: 'manager',
         phone: '+91 9876543101'
       },
       {
         name: 'Rohan Patil',
         email: 'marcus.driver@saferoad.edu',
-        passwordHash,
         role: 'driver',
         phone: '+91 9876543111',
         driverMeta: { licenseNumber: 'MH14-2016-0088412', licenseExpiry: new Date('2028-09-30') }
@@ -58,7 +54,6 @@ export async function runSeed({ silent = false } = {}) {
       {
         name: 'Neha Shah',
         email: 'elena.driver@saferoad.edu',
-        passwordHash,
         role: 'driver',
         phone: '+91 9876543112',
         driverMeta: { licenseNumber: 'MH12-2017-0077319', licenseExpiry: new Date('2027-11-15') }
@@ -66,7 +61,6 @@ export async function runSeed({ silent = false } = {}) {
       {
         name: 'Amit Deshmukh',
         email: 'david.driver@saferoad.edu',
-        passwordHash,
         role: 'driver',
         phone: '+91 9876543113',
         driverMeta: { licenseNumber: 'MH12-2018-0064209', licenseExpiry: new Date('2028-04-20') }
@@ -74,21 +68,18 @@ export async function runSeed({ silent = false } = {}) {
       {
         name: 'Kavita Patil',
         email: 'claire.parent@saferoad.edu',
-        passwordHash,
         role: 'parent',
         phone: '+91 9876543210'
       },
       {
         name: 'Imran Shaikh',
         email: 'omar.parent@saferoad.edu',
-        passwordHash,
         role: 'parent',
         phone: '+91 9876543211'
       },
       {
         name: 'Asha Deshmukh',
         email: 'priya.parent@saferoad.edu',
-        passwordHash,
         role: 'parent',
         phone: '+91 9876543212'
       }
@@ -349,24 +340,12 @@ export async function runSeed({ silent = false } = {}) {
 
   await SystemSetting.create({
     key: 'platform',
-    schoolName: 'SafeRoad Demo School, Pune',
-    supportEmail: 'transport@saferoad.edu',
-    supportPhone: '+91 9876543199',
+    schoolName: 'Test school',
+    supportEmail: '',
+    supportPhone: '',
     delayAlertThresholdMinutes: 5,
-    simulationStepMeters: 350,
     updatedBy: admin._id
   });
 
-  log('Seeded SafeRoad database with demo users, fleet, routes, students, trips, incidents, and notifications');
-}
-
-if (process.argv[1] && process.argv[1].endsWith('seed.js')) {
-  connectDb(env.MONGO_URI)
-    .then(() => runSeed())
-    .then(() => disconnectDb())
-    .then(() => process.exit(0))
-    .catch((err) => {
-      console.error('Seed failed:', err);
-      process.exit(1);
-    });
+  log('Test records loaded into the isolated test database');
 }

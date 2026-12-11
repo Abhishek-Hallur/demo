@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const emergencyContactSchema = new mongoose.Schema(
   {
@@ -78,4 +79,7 @@ studentSchema.index({ studentCode: 1 }, { unique: true });
 studentSchema.index({ parentId: 1 });
 studentSchema.index({ routeId: 1 });
 
-export const Student = mongoose.model('Student', studentSchema);
+export const Student = registerModel('Student', studentSchema, 'students', {
+  parentId: { collection: 'users' },
+  routeId: { collection: 'routes' }
+});

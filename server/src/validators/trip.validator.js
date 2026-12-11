@@ -14,11 +14,11 @@ export const createTripSchema = z.object({
   scheduledStartAt: z.coerce.date().optional()
 });
 
-export const simulateStepSchema = z.object({
-  lat: z.coerce.number().min(-90).max(90).optional(),
-  lng: z.coerce.number().min(-180).max(180).optional(),
-  speedKmh: z.coerce.number().min(0).max(140).optional(),
-  advanceStop: z.boolean().optional().default(false)
+export const tripLocationSchema = z.object({
+  lat: z.coerce.number().finite().min(-90).max(90),
+  lng: z.coerce.number().finite().min(-180).max(180),
+  speedKmh: z.coerce.number().finite().min(0).max(140).nullable().optional().default(null),
+  heading: z.coerce.number().finite().min(0).max(360).optional().nullable()
 });
 
 export const delayTripSchema = z.object({

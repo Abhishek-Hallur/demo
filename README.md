@@ -1,5 +1,25 @@
 # SafeRoad
 
+## Firebase sign-in setup
+
+SafeRoad uses Firebase Authentication for email/password and Google sign-in. The SafeRoad API still checks each person's school role, linked student, and approval status.
+
+1. In Firebase Console, open **Authentication → Sign-in method** and turn on **Email/Password**. Add `localhost` and your live website domain to **Authentication → Settings → Authorized domains**.
+2. In the same **Sign-in method** page, turn on **Google** to show the Google sign-in option.
+3. Create a Firebase web app and copy its API key, Auth domain, Project ID, and App ID into `client/.env` using the names shown in `client/.env.example`.
+4. Create a Firebase Admin service account for the same Firebase project. Put its Project ID, service account email, and private key in the server environment using the names in `server/.env.example`. Keep the private key in a secret environment setting; do not commit it.
+5. Restart the client and server. Existing SafeRoad accounts are linked the first time the user signs in with their old SafeRoad email and password. A verified Google email can also link to the matching SafeRoad school record. New sign-ups still wait for school approval.
+
+Firebase reset links are sent by Firebase. Add your deployed website domain to Firebase's authorized domains so the links work after deployment.
+
+## Move the application database to Firestore
+
+SafeRoad can use Firebase's standard Cloud Firestore database for all application records. In Firebase Console, create **Firestore Database** in the same project and choose the database location carefully; Google does not let you change its location later. Keep `MONGO_URI` in `server/.env` for the one-time copy from the current MongoDB database.
+
+After Firestore is created and the Admin service account can access it, run `cd server` then `npm run migrate:firestore`. This copies users, buses, routes, students, trips, incidents, notifications, refresh tokens, and settings. It stops if the target collections already contain records and does not delete MongoDB data. Back up MongoDB before copying. Review the copied record counts, then set `DATABASE_PROVIDER=firestore` in `server/.env` and restart the API. Set the same variable in the Vercel server service after the copy is complete.
+
+Google login uses Firebase Auth, while SafeRoad's API continues to check user roles and school approval before returning school data. Firestore access stays on the server; the browser does not get direct database access.
+
 SafeRoad helps a school share school bus updates with families. Parents can see the bus, route, stop time, and pickup or drop-off messages. School staff manage buses, routes, students, and new account requests.
 
 ## What you can do
@@ -10,12 +30,13 @@ SafeRoad helps a school share school bus updates with families. Parents can see 
 - **School admins:** Manage staff accounts and school settings.
 - **New accounts:** Enter the student ID and the mobile number saved by the school. School staff must approve the request before bus details are shown.
 
-The demo school and sample bus routes are in Pune, Maharashtra. The sample names, phone numbers, and addresses are made up for testing.
+Your school's buses, routes, student records, and accounts are stored in its Firestore database. SafeRoad does not show demo accounts on the sign-in page.
 
 ## What you need
 
 - Node.js 20 or newer
-- MongoDB running on your computer, or a MongoDB connection link
+- A Firebase project with Authentication and a Cloud Firestore database
+- MongoDB only if you are copying the current MongoDB records into Firestore
 
 ## Start the project on Windows
 
@@ -30,7 +51,7 @@ npm install
 npm run dev
 ```
 
-If you use MongoDB Atlas or another database, edit `server/.env` and set `MONGO_URI` to your database link. Keep this file private.
+The server uses Firestore. Add the Firebase Admin project ID, client email, and private key from the same Firebase project to `server/.env`. Keep this file private. `MONGO_URI` is only needed when you run the one-time MongoDB copy script.
 
 ### 2. Set up the website
 
@@ -43,35 +64,21 @@ npm install
 npm run dev
 ```
 
+Open `client/.env` and add the Firebase web app values from **Firebase Console → Project settings → General → Your apps**. Turn on Email/Password and Google in **Authentication → Sign-in method**. Add `localhost` and your deployed website domain to **Authorized domains**.
+
 Open `http://localhost:5173` in your browser. The server runs at `http://localhost:5000`.
 
-## Demo sign-in
+## Test data
 
-The demo password for all sample accounts is `SafeRoad123!`.
+Automated tests use made-up accounts and records in a separate test database. The sign-in page has no demo accounts, and the server has no command to seed fake records into Firestore.
 
-| Role | Email |
-| --- | --- |
-| School admin | `admin@saferoad.edu` |
-| School manager | `manager@saferoad.edu` |
-| Bus driver | `marcus.driver@saferoad.edu` |
-| Bus driver | `elena.driver@saferoad.edu` |
-| Bus driver | `david.driver@saferoad.edu` |
-| Parent | `claire.parent@saferoad.edu` |
-| Parent | `omar.parent@saferoad.edu` |
-| Parent | `priya.parent@saferoad.edu` |
+## Share real bus location
 
-These are for local demos only. Change demo passwords and secret keys before using the site for a real school.
+1. A driver opens **Navigation** on a phone and starts the assigned route.
+2. The driver allows location access in the browser. SafeRoad sends the phone's GPS reading while the route is active.
+3. Family and school maps check for new locations every few seconds. If GPS or internet stops, the map shows the last signal time and marks the bus offline.
 
-## Add sample data
-
-The sample data is in `server/src/scripts/seed.js`.
-
-> **Warning:** `npm run seed` removes all records from the database named in `server/.env`, then adds sample records. Use it only with a test database. Do not run it on a school database.
-
-```powershell
-cd server
-npm run seed
-```
+GPS needs a secure website (HTTPS) in production. The browser asks the driver for permission. SafeRoad does not make up a bus location when no GPS reading is available.
 
 ## Check the project
 
@@ -95,10 +102,9 @@ This repository uses two Vercel services: `client` for the website and `server` 
 
 1. Import this repository in Vercel with the repository root as the project root.
 2. Add these environment variables to the Vercel project:
-   - `MONGO_URI`: a hosted MongoDB connection string that Vercel can reach.
-   - `JWT_ACCESS_SECRET`: a new, long random secret.
-   - `JWT_REFRESH_SECRET`: a different new, long random secret.
-3. Deploy. Vercel sends `/api/*` to the API, and all other paths to the website.
+   - For the **server** service: `DATABASE_PROVIDER=firestore`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET`. Use different long random values for both JWT secrets.
+   - For the **client** service: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` from the Firebase web app settings.
+3. Add the deployed website domain to Firebase Authentication's authorized domains, then deploy. Vercel sends `/api/*` to the API, and all other paths to the website.
 
 For local Vercel routing, use a Vercel CLI release that supports Services and run `vercel dev --local` from the repository root. The Services feature is currently in beta on Vercel. The CLI installed in this workspace (54.14.2) does not understand service-target rewrites, so local Vercel routing still needs verification with a newer compatible CLI.
 

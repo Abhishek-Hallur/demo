@@ -487,15 +487,6 @@ export function TripDetailPage() {
     }
   });
 
-  const simMutation = useMutation({
-    mutationFn: () => api.post(`/trips/${id}/simulate-step`, { advanceStop: true }),
-    onSuccess: () => {
-      invalidate();
-      setBanner('Bus advanced to next stop along route.');
-    },
-    onError: handleMutationError
-  });
-
   const delayMutation = useMutation({
     mutationFn: (payload) => api.patch(`/trips/${id}/delay`, payload),
     onSuccess: () => {
@@ -591,13 +582,6 @@ export function TripDetailPage() {
           ) : null}
           {['in_progress', 'delayed'].includes(trip.status) ? (
             <>
-              <Button
-                variant="secondary"
-                onClick={() => simMutation.mutate()}
-                loading={simMutation.isPending}
-              >
-                <Navigation size={16} /> Advance Stop GPS
-              </Button>
               <Button variant="danger" onClick={() => setDelayModalOpen(true)}>
                 <Clock size={16} /> Flag Delay
               </Button>

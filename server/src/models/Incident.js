@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const incidentSchema = new mongoose.Schema(
   {
@@ -79,4 +80,8 @@ incidentSchema.index({ status: 1, severity: 1, createdAt: -1 });
 incidentSchema.index({ busId: 1 });
 incidentSchema.index({ reportedBy: 1 });
 
-export const Incident = mongoose.model('Incident', incidentSchema);
+export const Incident = registerModel('Incident', incidentSchema, 'incidents', {
+  reportedBy: { collection: 'users' },
+  busId: { collection: 'buses' },
+  resolvedBy: { collection: 'users' }
+});

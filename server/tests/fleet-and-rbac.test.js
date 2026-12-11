@@ -1,14 +1,25 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { loginWithFirebase } from './firebase-auth-helpers.js';
+vi.mock('../src/middleware/firebaseIdentity.js', () => ({
+  requireFirebaseIdentity(req, _res, next) {
+    const [, provider, encodedEmail] = (req.headers.authorization || '').slice('Bearer '.length).split(':');
+    const email = decodeURIComponent(encodedEmail || '');
+    req.firebaseIdentity = {
+      uid: `test:${email}`,
+      email,
+      email_verified: provider === 'google',
+      firebase: { sign_in_provider: provider === 'google' ? 'google.com' : 'password' }
+    };
+    next();
+  }
+}));
 import { app } from '../src/app.js';
 import { runSeed } from '../src/scripts/seed.js';
 import { Bus } from '../src/models/Bus.js';
 
 async function loginAs(email) {
-  const res = await request(app).post('/api/v1/auth/login').send({
-    email,
-    password: 'SafeRoad123!'
-  });
+  const res = await loginWithFirebase(request, app, email);
   return {
     token: res.body.data.accessToken,
     user: res.body.data.user
@@ -57,7 +68,7 @@ describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
     expect(forbiddenRoute.status).toBe(403);
   });
 
-  it('allows driver to simulate GPS steps, check in students, and flag delay, while blocking other drivers', async () => {
+  it('stores real driver GPS locations, updates live bus status, and blocks other drivers', async () => {
     await runSeed({ silent: true });
     const marcus = await loginAs('marcus.driver@saferoad.edu');
     const elena = await loginAs('elena.driver@saferoad.edu');
@@ -69,23 +80,24 @@ describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
     expect(tripsRes.status).toBe(200);
     const marcusTrip = tripsRes.body.data[0];
 
-    // Elena cannot simulate Marcus's trip
+    // Elena cannot send location for Marcus's bus
     const wrongDriver = await request(app)
-      .post(`/api/v1/trips/${marcusTrip._id}/simulate-step`)
+      .patch(`/api/v1/trips/${marcusTrip._id}/location`)
       .set('Authorization', `Bearer ${elena.token}`)
-      .send({ advanceStop: true });
+      .send({ lat: 18.5601, lng: 73.8782, speedKmh: 24 });
     expect(wrongDriver.status).toBe(403);
 
-    // Marcus advances stop & checks in Maya
-    const simRes = await request(app)
-      .post(`/api/v1/trips/${marcusTrip._id}/simulate-step`)
+    const locationRes = await request(app)
+      .patch(`/api/v1/trips/${marcusTrip._id}/location`)
       .set('Authorization', `Bearer ${marcus.token}`)
-      .send({ advanceStop: true });
-    expect(simRes.status).toBe(200);
-    expect(simRes.body.data.trip.currentStopOrder).toBeGreaterThanOrEqual(2);
+      .send({ lat: 18.5601, lng: 73.8782, speedKmh: 24, heading: 180 });
+    expect(locationRes.status).toBe(200);
+    expect(locationRes.body.data.trip.currentLocation.lat).toBe(18.5601);
+    expect(locationRes.body.data.trip.currentStopOrder).toBe(2);
 
     const updatedBus = await Bus.findById(marcusTrip.busId);
     expect(updatedBus.status).toBe('active');
+    expect(updatedBus.currentLocation.lng).toBe(73.8782);
     await Bus.updateOne({ _id: updatedBus._id }, { $set: { 'currentLocation.updatedAt': new Date(Date.now() - 121_000) } });
     const staleTracking = await request(app)
       .get('/api/v1/tracking/live')

@@ -30,7 +30,7 @@ export function ParentLocationScreen() {
   const overviewQuery = useQuery({
     queryKey: ['parent', 'overview'],
     queryFn: async () => (await api.get('/parent/overview')).data.data,
-    refetchInterval: 10000
+    refetchInterval: 4000
   });
 
   if (overviewQuery.isLoading) return <LoadingState rows={3} label="Loading child location" />;
@@ -51,11 +51,11 @@ export function ParentLocationScreen() {
   const active = children[selectedIndex] || children[0];
   const locState = getChildLocationLabel(active.todayCheckin?.status);
   const stopIds = [String(active.student.pickupStopId || ''), String(active.student.dropoffStopId || '')].filter(Boolean);
-  const etaText = active.etaToChildStop
+  const etaText = active.etaToChildStop && active.etaToChildStop.etaMinutes != null
     ? active.etaToChildStop.status === 'passed'
       ? 'Stop passed'
       : `${active.etaToChildStop.etaMinutes} min ETA`
-    : 'Scheduled';
+    : active.activeTrip ? 'Waiting for GPS' : 'No active trip';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

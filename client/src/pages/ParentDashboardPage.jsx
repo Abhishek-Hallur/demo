@@ -37,7 +37,7 @@ export function ParentDashboardPage() {
   const overviewQuery = useQuery({
     queryKey: ['parent', 'overview'],
     queryFn: async () => (await api.get('/parent/overview')).data.data,
-    refetchInterval: 10000
+    refetchInterval: 4000
   });
 
   if (overviewQuery.isLoading) {
@@ -58,9 +58,9 @@ export function ParentDashboardPage() {
   const activeStopIds = active
     ? [String(active.student.pickupStopId || ''), String(active.student.dropoffStopId || '')].filter(Boolean)
     : [];
-  const speedKmh = Math.round(
-    (active?.activeTrip?.currentLocation || active?.bus?.currentLocation)?.speedKmh ?? 0
-  );
+  const speedReading = (active?.activeTrip?.currentLocation || active?.bus?.currentLocation)?.speedKmh;
+  const speedKmh = speedReading == null ? null : Math.round(speedReading);
+  const hasSpeedReading = (active?.activeTrip?.currentLocation || active?.bus?.currentLocation)?.speedKmh != null;
 
   const totalStops = active?.stopEtas?.length || 0;
   const passedStops = active?.stopEtas?.filter((s) => s.status === 'passed').length || 0;
@@ -255,7 +255,7 @@ export function ParentDashboardPage() {
                 <div className="telemetry-dark-cell">
                   <div style={{ fontSize: '0.75rem', color: 'var(--telemetry-muted)' }}>Speed</div>
                   <div className="font-display tabular-nums" style={{ fontSize: '1.25rem', fontWeight: 500, color: 'var(--telemetry-text)', marginTop: 4 }}>
-                    {speedKmh} km/h
+                    {hasSpeedReading ? `${speedKmh} km/h` : 'Waiting for GPS'}
                   </div>
                 </div>
                 <div className="telemetry-dark-cell">
@@ -339,7 +339,7 @@ export function ParentDashboardPage() {
                 routeName={active.route?.name}
                 routeCode={active.route?.code}
                 busNumber={active.bus?.busNumber}
-                speedKmh={speedKmh}
+                    speedKmh={speedKmh ?? 0}
                 stopEtas={active.stopEtas}
                 highlightStopIds={activeStopIds}
               />

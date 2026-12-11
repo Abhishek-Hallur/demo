@@ -3,7 +3,6 @@ import cors from 'cors';
 import express from 'express';
 import mongoSanitize from 'express-mongo-sanitize';
 import helmet from 'helmet';
-import mongoose from 'mongoose';
 import pinoHttp from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
@@ -12,6 +11,7 @@ import { openApiSpec } from './config/swagger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { generalApiLimiter } from './middleware/rateLimiters.js';
 import { UPLOADS_DIR } from './middleware/upload.js';
+import { connectDb, isDatabaseConnected } from './config/db.js';
 import {
   dashboardRouter,
   geocodingRouter,
@@ -46,14 +46,11 @@ if (!env.isProd) {
 }
 
 app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.has(origin)) {
-        return callback(null, true);
-      }
-      return callback(null, false);
-    },
-    credentials: true
+  cors((req, callback) => {
+    const origin = req.header('Origin');
+    const requestOrigin = `${req.protocol}://${req.get('host')}`;
+    const allowed = !origin || allowedOrigins.has(origin) || origin === requestOrigin;
+    callback(null, { origin: allowed, credentials: true });
   })
 );
 
@@ -67,12 +64,24 @@ app.use(cookieParser());
 app.use(mongoSanitize());
 
 app.use('/uploads', express.static(UPLOADS_DIR));
+let databaseConnection;
+app.use('/api', async (_req, _res, next) => {
+  if (env.isTest) return next();
+  try {
+    databaseConnection ||= connectDb(env.MONGO_URI);
+    await databaseConnection;
+    return next();
+  } catch (error) {
+    databaseConnection = null;
+    return next(error);
+  }
+});
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
 app.use('/api/v1', generalApiLimiter);
 
-app.get('/api/v1/health', (_req, res) => {
-  const isConnected = mongoose.connection.readyState === 1;
+app.get('/api/v1/health', async (_req, res) => {
+  const isConnected = await isDatabaseConnected();
   const statusCode = isConnected ? 200 : 503;
   return res.status(statusCode).json({
     data: {

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const refreshTokenSchema = new mongoose.Schema(
   {
@@ -29,4 +30,4 @@ refreshTokenSchema.index({ tokenHash: 1 }, { unique: true });
 refreshTokenSchema.index({ userId: 1 });
 refreshTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-export const RefreshToken = mongoose.model('RefreshToken', refreshTokenSchema);
+export const RefreshToken = registerModel('RefreshToken', refreshTokenSchema, 'refreshTokens');

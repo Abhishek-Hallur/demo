@@ -33,8 +33,11 @@ export const openApiSpec = {
     '/auth/register': {
       post: { tags: ['Auth'], summary: 'Register a parent account', security: [], responses: { 201: { description: 'Registered' } } }
     },
-    '/auth/login': {
-      post: { tags: ['Auth'], summary: 'Log in with email and password', security: [], responses: { 200: { description: 'Authenticated' } } }
+    '/auth/firebase/session': {
+      post: { tags: ['Auth'], summary: 'Create a SafeRoad session from a verified Firebase identity', security: [], responses: { 200: { description: 'Authenticated' } } }
+    },
+    '/auth/firebase/migrate': {
+      post: { tags: ['Auth'], summary: 'Link a legacy SafeRoad account to Firebase once', security: [], responses: { 200: { description: 'Account linked' } } }
     },
     '/auth/refresh': {
       post: { tags: ['Auth'], summary: 'Refresh access token using httpOnly cookie', security: [], responses: { 200: { description: 'Refreshed' } } }
@@ -49,15 +52,6 @@ export const openApiSpec = {
     '/auth/me/avatar': {
       post: { tags: ['Auth'], summary: 'Upload profile avatar image', responses: { 200: { description: 'Updated' } } },
       delete: { tags: ['Auth'], summary: 'Remove profile avatar image', responses: { 200: { description: 'Removed' } } }
-    },
-    '/auth/change-password': {
-      post: { tags: ['Auth'], summary: 'Change own password', responses: { 200: { description: 'Updated' } } }
-    },
-    '/auth/forgot-password': {
-      post: { tags: ['Auth'], summary: 'Request dev password reset token', security: [], responses: { 200: { description: 'Token issued' } } }
-    },
-    '/auth/reset-password': {
-      post: { tags: ['Auth'], summary: 'Reset password using token', security: [], responses: { 200: { description: 'Reset complete' } } }
     },
     '/dashboard/summary': {
       get: { tags: ['Dashboard'], summary: 'Fleet KPI summary and recent activity', responses: { 200: { description: 'Summary data' } } }
@@ -96,8 +90,8 @@ export const openApiSpec = {
     '/trips/{id}/complete': {
       post: { tags: ['Trips'], summary: 'Complete a trip', responses: { 200: { description: 'Completed' } } }
     },
-    '/trips/{id}/simulate-step': {
-      post: { tags: ['Trips'], summary: 'Advance simulated GPS coordinates along route', responses: { 200: { description: 'Updated coordinates and ETAs' } } }
+    '/trips/{id}/location': {
+      patch: { tags: ['Trips'], summary: 'Save the active driver device GPS location', responses: { 200: { description: 'Updated location' } } }
     },
     '/trips/{id}/delay': {
       patch: { tags: ['Trips'], summary: 'Flag delay and notify parents/managers', responses: { 200: { description: 'Delayed' } } }

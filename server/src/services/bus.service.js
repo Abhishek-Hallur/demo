@@ -92,20 +92,6 @@ export async function createBus(data, file) {
     ...(file ? { photoUrl: `/uploads/${file.filename}` } : {})
   };
 
-  if (data.assignedRouteId) {
-    const route = await Route.findById(data.assignedRouteId).select('stops').lean();
-    if (route?.stops?.length) {
-      const firstStop = [...route.stops].sort((a, b) => a.order - b.order)[0];
-      payload.currentLocation = {
-        lat: firstStop.lat,
-        lng: firstStop.lng,
-        speedKmh: 0,
-        heading: 0,
-        updatedAt: new Date()
-      };
-    }
-  }
-
   const created = await Bus.create(payload);
   return getBusById(created._id);
 }

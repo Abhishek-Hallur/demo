@@ -1,16 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import { ArrowLeft, Bell, Bus, CheckCircle2, Lock, Mail, MapPin, ShieldCheck } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
-import { api, applyApiErrorsToForm, getApiErrorMessage } from '../api/client.js';
+import { applyApiErrorsToForm } from '../api/client.js';
 import { Button } from '../components/Button.jsx';
 import { Input, Select } from '../components/FormFields.jsx';
 import { getHomeRouteForRole } from '../components/ProtectedRoute.jsx';
 import { ErrorState, SuccessBanner } from '../components/StateBlocks.jsx';
 import { ThemeToggle } from '../components/ThemeToggle.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { firebaseAuth, getFirebaseAuthMessage, requireFirebaseAuth } from '../firebase.js';
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -25,23 +27,19 @@ const registerSchema = z.object({
   studentCode: z.string().trim().min(2, 'Enter the school or college-issued ID').max(24),
   relationshipToStudent: z.string().trim().optional(),
   consent: z.literal(true, { errorMap: () => ({ message: 'Consent is required to continue' }) }),
-  password: z
-    .string()
-    .min(8, 'Minimum 8 characters')
-    .regex(/[A-Z]/, 'Include at least one uppercase letter')
-    .regex(/[a-z]/, 'Include at least one lowercase letter')
-    .regex(/[0-9]/, 'Include at least one number')
+  authProvider: z.enum(['password', 'google']).default('password'),
+  password: z.string().optional()
 }).superRefine((data, ctx) => {
+  if (data.authProvider !== 'google') {
+    if ((data.password || '').length < 8) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Minimum 8 characters' });
+    else if (!/[A-Z]/.test(data.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Include at least one uppercase letter' });
+    else if (!/[a-z]/.test(data.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Include at least one lowercase letter' });
+    else if (!/[0-9]/.test(data.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Include at least one number' });
+  }
   if (data.applicantType === 'school_parent' && (data.relationshipToStudent || '').trim().length < 2) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['relationshipToStudent'], message: 'Enter your relationship to the student' });
   }
 });
-
-const DEMO_ROLES = [
-  { label: 'Parent', email: 'claire.parent@saferoad.edu', dotColor: '#0f766e' },
-  { label: 'Driver', email: 'marcus.driver@saferoad.edu', dotColor: '#c2410c' },
-  { label: 'Admin', email: 'admin@saferoad.edu', dotColor: '#1e40af' }
-];
 
 function MinimalAuthShell({ title, subtitle, children }) {
   return (
@@ -107,15 +105,15 @@ function MinimalAuthShell({ title, subtitle, children }) {
 }
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle, getAuthErrorMessage } = useAuth();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState('');
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const {
     register,
     handleSubmit,
     setValue,
-    setError,
     formState: { errors, isSubmitting }
   } = useForm({ resolver: zodResolver(loginSchema) });
 
@@ -125,15 +123,26 @@ export function LoginPage() {
       const user = await login(values);
       navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
     } catch (err) {
-      applyApiErrorsToForm(err, setError);
-      setServerError(getApiErrorMessage(err, 'Unable to sign in'));
+      setServerError(getAuthErrorMessage(err));
     }
   }
 
-  async function quickLogin(email) {
-    setValue('email', email);
-    setValue('password', 'SafeRoad123!');
-    await onSubmit({ email, password: 'SafeRoad123!' });
+  async function onGoogleLogin() {
+    setServerError('');
+    setIsGoogleLoading(true);
+    try {
+      const user = await loginWithGoogle();
+      navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
+    } catch (err) {
+      setServerError(err?.response?.status === 404
+        ? 'No SafeRoad account is linked to this Google email yet. Create an account using your school ID.'
+        : getAuthErrorMessage(err));
+      if (err?.code === 'auth/account-exists-with-different-credential' && err.customData?.email) {
+        setValue('email', err.customData.email);
+      }
+    } finally {
+      setIsGoogleLoading(false);
+    }
   }
 
   return (
@@ -161,54 +170,55 @@ export function LoginPage() {
           error={errors.password?.message}
           {...register('password')}
         />
-        <Button type="submit" size="lg" className="btn-pill" loading={isSubmitting} style={{ width: '100%', marginTop: 4 }}>
+        <Button type="submit" size="lg" className="btn-pill" loading={isSubmitting} disabled={isGoogleLoading} style={{ width: '100%', marginTop: 4 }}>
           Sign in
         </Button>
       </form>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>
+        <span aria-hidden="true" style={{ height: 1, flex: 1, background: 'var(--border-subtle)' }} />
+        <span>or</span>
+        <span aria-hidden="true" style={{ height: 1, flex: 1, background: 'var(--border-subtle)' }} />
+      </div>
+      <Button type="button" variant="secondary" size="lg" loading={isGoogleLoading} disabled={isSubmitting} onClick={onGoogleLogin} style={{ width: '100%' }}>
+        <span aria-hidden="true" style={{ fontWeight: 700, fontSize: 18, marginRight: 10, color: '#4285F4' }}>G</span>
+        Continue with Google
+      </Button>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, fontSize: 'var(--text-label)' }}>
         <Link to="/forgot-password" className="inline-action-link">Forgot password?</Link>
         <Link to="/register" className="inline-action-link">Create an account</Link>
       </div>
 
-      <div className="auth-demo">
-        <div className="auth-demo__label">
-          Try a demo account
-        </div>
-        <div className="auth-demo__choices">
-          {DEMO_ROLES.map((item) => (
-            <button
-              key={item.email}
-              type="button"
-              disabled={isSubmitting}
-              className="auth-demo__choice"
-              onClick={() => quickLogin(item.email)}
-              aria-label={`Sign in with the ${item.label} demo account`}
-            >
-              <span className="auth-demo__dot" aria-hidden="true" style={{ '--demo-role-color': item.dotColor }} />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
     </MinimalAuthShell>
   );
 }
 
 export function RegisterPage() {
-  const { register: registerAccount } = useAuth();
+  const { register: registerAccount, loginWithGoogle, getAuthErrorMessage } = useAuth();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState('');
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleAccount, setGoogleAccount] = useState(() => Boolean(firebaseAuth?.currentUser?.providerData.some((item) => item.providerId === 'google.com')));
 
   const {
     register,
     handleSubmit,
     setError,
+    setValue,
     watch,
     formState: { errors, isSubmitting }
   } = useForm({
     resolver: zodResolver(registerSchema),
-    defaultValues: { applicantType: 'school_parent', relationshipToStudent: '', consent: false }
+    defaultValues: {
+      applicantType: 'school_parent',
+      relationshipToStudent: '',
+      consent: false,
+      authProvider: firebaseAuth?.currentUser?.providerData.some((item) => item.providerId === 'google.com') ? 'google' : 'password',
+      email: firebaseAuth?.currentUser?.email || '',
+      name: firebaseAuth?.currentUser?.displayName || '',
+      password: ''
+    }
   });
   const applicantType = watch('applicantType');
   const isCollegeStudent = applicantType === 'college_student';
@@ -220,21 +230,55 @@ export function RegisterPage() {
       navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
     } catch (err) {
       applyApiErrorsToForm(err, setError);
-      setServerError(getApiErrorMessage(err, 'Registration failed'));
+      setServerError(getAuthErrorMessage(err));
+    }
+  }
+
+  async function onGoogleContinue() {
+    setServerError('');
+    setGoogleLoading(true);
+    try {
+      const user = await loginWithGoogle();
+      navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
+    } catch (err) {
+      if (err?.response?.status === 404 && firebaseAuth?.currentUser) {
+        const firebaseUser = firebaseAuth.currentUser;
+        setGoogleAccount(true);
+        setValue('authProvider', 'google');
+        setValue('email', firebaseUser.email || '');
+        setValue('name', firebaseUser.displayName || '');
+        setServerError('Google is connected. Add the school details below to send your account request.');
+      } else {
+        setServerError(getAuthErrorMessage(err));
+      }
+    } finally {
+      setGoogleLoading(false);
     }
   }
 
   return (
     <MinimalAuthShell title={isCollegeStudent ? 'Create a student account' : 'Create a parent account'} subtitle="Enter the student ID and mobile number saved by the school. School staff must approve your account.">
-      {serverError ? (
+      {serverError && !googleAccount ? (
         <div style={{ marginBottom: 14 }}>
           <ErrorState title="Could not create account" message={serverError} />
         </div>
       ) : null}
+      {serverError && googleAccount ? <SuccessBanner message={serverError} /> : null}
 
+      {!googleAccount ? (
+        <>
+          <Button type="button" variant="secondary" size="lg" loading={googleLoading} onClick={onGoogleContinue} style={{ width: '100%', marginBottom: 14 }}>
+            <span aria-hidden="true" style={{ fontWeight: 700, fontSize: 18, marginRight: 10, color: '#4285F4' }}>G</span>
+            Continue with Google
+          </Button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 14px', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>
+            <span aria-hidden="true" style={{ height: 1, flex: 1, background: 'var(--border-subtle)' }} /><span>or use email</span><span aria-hidden="true" style={{ height: 1, flex: 1, background: 'var(--border-subtle)' }} />
+          </div>
+        </>
+      ) : null}
       <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Input label="Your full name" error={errors.name?.message} {...register('name')} />
-        <Input label="Email" type="email" error={errors.email?.message} {...register('email')} />
+        <Input label="Email" type="email" disabled={googleAccount} error={errors.email?.message} {...register('email')} />
         <Select label="I am registering as" error={errors.applicantType?.message} {...register('applicantType')}>
           <option value="school_parent">Parent or guardian</option>
           <option value="college_student">College student</option>
@@ -251,12 +295,12 @@ export function RegisterPage() {
         ) : null}
         <Input label={isCollegeStudent ? 'Mobile number saved by the college' : 'Mobile number saved by the school'} type="tel" inputMode="tel" placeholder="98765 43210" error={errors.phone?.message} {...register('phone')} />
         <p style={{ margin: '-6px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>Enter the same 10-digit mobile number you gave the {isCollegeStudent ? 'college' : 'school'} (+91).</p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {!googleAccount ? <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Input label="Password" type="password" error={errors.password?.message} {...register('password')} />
           <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-muted)', lineHeight: 1.35 }}>
             Use 8 or more characters. Include one capital letter and one number.
           </span>
-        </div>
+        </div> : <input type="hidden" {...register('authProvider')} />}
         <div>
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, color: 'var(--text-secondary)', fontSize: 'var(--text-label)', lineHeight: 1.45 }}>
             <input type="checkbox" style={{ marginTop: 3 }} aria-describedby={errors.consent ? 'consent-error' : undefined} {...register('consent')} />
@@ -277,7 +321,6 @@ export function RegisterPage() {
 
 export function ForgotPasswordPage() {
   const [message, setMessage] = useState('');
-  const [devToken, setDevToken] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const {
     register,
@@ -290,45 +333,38 @@ export function ForgotPasswordPage() {
   async function onSubmit(values) {
     setErrorMsg('');
     try {
-      const res = await api.post('/auth/forgot-password', values);
-      setMessage(res.data.data.message);
-      setDevToken(res.data.data.devResetToken || '');
+      await sendPasswordResetEmail(requireFirebaseAuth(), values.email, {
+        url: `${window.location.origin}/login`,
+        handleCodeInApp: false
+      });
+      setMessage('If an account uses this email, Firebase has sent a password reset link. Check your inbox and spam folder.');
     } catch (err) {
-      setErrorMsg(getApiErrorMessage(err));
+      if (err?.code === 'auth/user-not-found') {
+        setMessage('If an account uses this email, Firebase has sent a password reset link. Check your inbox and spam folder.');
+      } else {
+        setErrorMsg(getFirebaseAuthMessage(err));
+      }
     }
   }
 
   return (
-    <MinimalAuthShell title="Reset password" subtitle="Enter your email to get a password reset code">
+    <MinimalAuthShell title="Reset password" subtitle="Enter your email and we will send you a secure reset link.">
       <SuccessBanner message={message} />
-      {devToken ? (
-        <div style={{ marginBottom: 14, padding: 12, borderRadius: 8, backgroundColor: 'var(--bg-low)', border: 'var(--border-hairline)' }}>
-          <div style={{ fontSize: 'var(--text-caption)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
-            Demo reset code:
-          </div>
-          <code className="mono" style={{ display: 'block', wordBreak: 'break-all', fontSize: 'var(--text-label)' }}>{devToken}</code>
-          <div style={{ marginTop: 10 }}>
-            <Link to={`/reset-password?token=${encodeURIComponent(devToken)}`} className="btn btn-primary btn-sm">
-              Use code to reset password
-            </Link>
-          </div>
-        </div>
-      ) : null}
       {errorMsg ? (
         <div style={{ marginBottom: 14 }}>
-          <ErrorState title="Could not send reset code" message={errorMsg} />
+          <ErrorState title="Could not send reset link" message={errorMsg} />
         </div>
       ) : null}
       <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Input label="Email" type="email" error={errors.email?.message} {...register('email')} />
         <Button
           type="submit"
-          variant={devToken ? 'secondary' : 'primary'}
+          variant="primary"
           size="lg"
           loading={isSubmitting}
           style={{ width: '100%' }}
         >
-          Send reset code
+          Send reset link
         </Button>
         <div style={{ textAlign: 'center', fontSize: 'var(--text-label)' }}>
           <Link to="/login" className="inline-action-link">Back to sign in</Link>
@@ -339,73 +375,14 @@ export function ForgotPasswordPage() {
 }
 
 export function ResetPasswordPage() {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [errorMsg, setErrorMsg] = useState('');
-  const [doneMsg, setDoneMsg] = useState('');
-  const redirectTimerRef = useRef(null);
-
-  useEffect(() => {
-    return () => {
-      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
-    };
-  }, []);
-
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors, isSubmitting }
-  } = useForm({
-    defaultValues: { token: searchParams.get('token') || '', newPassword: '' },
-    resolver: zodResolver(
-      z.object({
-        token: z.string().min(10, 'Enter the reset code from your email (10+ characters)'),
-        newPassword: z
-          .string()
-          .min(8, 'Minimum 8 characters')
-          .regex(/[A-Z]/, 'Include at least one uppercase letter')
-          .regex(/[a-z]/, 'Include at least one lowercase letter')
-          .regex(/[0-9]/, 'Include at least one number')
-      })
-    )
-  });
-
-  async function onSubmit(values) {
-    setErrorMsg('');
-    try {
-      const res = await api.post('/auth/reset-password', values);
-      setDoneMsg(res.data.data.message);
-      redirectTimerRef.current = setTimeout(() => navigate('/login'), 1500);
-    } catch (err) {
-      applyApiErrorsToForm(err, setError);
-      setErrorMsg(getApiErrorMessage(err));
-    }
-  }
-
   return (
-    <MinimalAuthShell title="Set new password" subtitle="Enter your reset code and choose a strong password">
-      <SuccessBanner message={doneMsg} />
-      {errorMsg ? (
-        <div style={{ marginBottom: 14 }}>
-          <ErrorState title="Could not update password" message={errorMsg} />
-        </div>
-      ) : null}
-      <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Input label="Reset code" placeholder="Paste your reset code" error={errors.token?.message} {...register('token')} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <Input label="New password" type="password" error={errors.newPassword?.message} {...register('newPassword')} />
-          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-muted)', lineHeight: 1.35 }}>
-            Use 8+ characters with uppercase, lowercase, and a number.
-          </span>
-        </div>
-        <Button type="submit" size="lg" loading={isSubmitting} style={{ width: '100%' }}>
-          Update password
-        </Button>
-        <div style={{ textAlign: 'center', fontSize: 'var(--text-label)' }}>
-          <Link to="/login" className="inline-action-link">Back to sign in</Link>
-        </div>
-      </form>
+    <MinimalAuthShell title="Check your email" subtitle="Open the password reset link from Firebase to choose a new password.">
+      <div className="auth-form-stack">
+        <p style={{ color: 'var(--text-secondary)', lineHeight: 1.55, margin: 0 }}>
+          The secure reset page is hosted by Firebase. After you save your new password, return here and sign in again.
+        </p>
+        <Link to="/login" className="btn btn-primary btn-lg" style={{ width: '100%', textAlign: 'center' }}>Back to sign in</Link>
+      </div>
     </MinimalAuthShell>
   );
 }

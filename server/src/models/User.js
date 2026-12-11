@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const driverMetaSchema = new mongoose.Schema(
   {
@@ -26,9 +27,9 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
       select: false
     },
+    firebaseUid: { type: String, trim: true, sparse: true, unique: true },
     role: {
       type: String,
       enum: ['parent', 'student', 'driver', 'manager', 'admin'],
@@ -93,4 +94,7 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ role: 1, isActive: 1 });
 
-export const User = mongoose.model('User', userSchema);
+export const User = registerModel('User', userSchema, 'users', {
+  registrationStudentId: { collection: 'students' },
+  approvalReviewedBy: { collection: 'users' }
+});

@@ -1,6 +1,20 @@
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { firebaseTestToken, googleFirebaseTestToken, loginWithFirebase } from './firebase-auth-helpers.js';
+vi.mock('../src/middleware/firebaseIdentity.js', () => ({
+  requireFirebaseIdentity(req, _res, next) {
+    const [, provider, encodedEmail] = (req.headers.authorization || '').slice('Bearer '.length).split(':');
+    const email = decodeURIComponent(encodedEmail || '');
+    req.firebaseIdentity = {
+      uid: `test:${email}`,
+      email,
+      email_verified: provider === 'google',
+      firebase: { sign_in_provider: provider === 'google' ? 'google.com' : 'password' }
+    };
+    next();
+  }
+}));
 import { app } from '../src/app.js';
 import { runSeed } from '../src/scripts/seed.js';
 
@@ -14,10 +28,10 @@ describe('Health & Auth API', () => {
 
   it('registers a parent account, prevents duplicate email, and strips passwordHash', async () => {
     await runSeed({ silent: true });
-    const res = await request(app).post('/api/v1/auth/register').send({
+    const registration = { email: 'jordan@example.com' };
+    const res = await request(app).post('/api/v1/auth/register').set('Authorization', `Bearer ${firebaseTestToken(registration.email)}`).send({
       name: 'Jordan Patil',
-      email: 'jordan@example.com',
-      password: 'Password123',
+      ...registration,
       phone: '+91 98765 43210',
       applicantType: 'school_parent',
       studentCode: 'STU-1001',
@@ -41,7 +55,7 @@ describe('Health & Auth API', () => {
     expect(status.status).toBe(200);
     expect(status.body.data.approvalStatus).toBe('pending');
 
-    const managerLogin = await request(app).post('/api/v1/auth/login').send({ email: 'manager@saferoad.edu', password: 'SafeRoad123!' });
+    const managerLogin = await loginWithFirebase(request, app, 'manager@saferoad.edu');
     const approved = await request(app).patch(`/api/v1/users/${res.body.data.user._id}/approval`)
       .set('Authorization', `Bearer ${managerLogin.body.data.accessToken}`)
       .send({ status: 'approved' });
@@ -51,10 +65,9 @@ describe('Health & Auth API', () => {
     expect(overview.status).toBe(200);
     expect(overview.body.data.children).toHaveLength(1);
 
-    const dup = await request(app).post('/api/v1/auth/register').send({
+    const dup = await request(app).post('/api/v1/auth/register').set('Authorization', `Bearer ${firebaseTestToken(registration.email)}`).send({
       name: 'Jordan Lee',
-      email: 'jordan@example.com',
-      password: 'Password123',
+      ...registration,
       phone: '9876543210', applicantType: 'school_parent', studentCode: 'STU-1001', relationshipToStudent: 'Parent', consent: true
     });
     expect(dup.status).toBe(409);
@@ -63,27 +76,25 @@ describe('Health & Auth API', () => {
   });
 
   it('validates input with standard error shape and blocks unmatched roster IDs', async () => {
-    const res = await request(app).post('/api/v1/auth/register').send({
+    const res = await request(app).post('/api/v1/auth/register').set('Authorization', `Bearer ${firebaseTestToken('not-an-email')}`).send({
       name: 'A',
       email: 'not-an-email',
-      password: 'weak'
     });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
     expect(res.body.error.fields.email).toBeDefined();
-    expect(res.body.error.fields.password).toBeDefined();
 
     await runSeed({ silent: true });
-    const mismatch = await request(app).post('/api/v1/auth/register').send({
-      name: 'Riya Joshi', email: 'riya@example.com', password: 'Password123', phone: '9876543000',
+    const mismatch = await request(app).post('/api/v1/auth/register').set('Authorization', `Bearer ${firebaseTestToken('riya@example.com')}`).send({
+      name: 'Riya Joshi', email: 'riya@example.com', phone: '9876543000',
       applicantType: 'school_parent', studentCode: 'STU-1001', relationshipToStudent: 'Guardian', consent: true
     });
     expect(mismatch.status).toBe(400);
     expect(mismatch.body.error.code).toBe('STUDENT_RECORD_MISMATCH');
 
-    const noConsent = await request(app).post('/api/v1/auth/register').send({
-      name: 'Riya Joshi', email: 'consent@example.com', password: 'Password123', phone: '9876543210',
+    const noConsent = await request(app).post('/api/v1/auth/register').set('Authorization', `Bearer ${firebaseTestToken('consent@example.com')}`).send({
+      name: 'Riya Joshi', email: 'consent@example.com', phone: '9876543210',
       applicantType: 'school_parent', studentCode: 'STU-1001', relationshipToStudent: 'Guardian', consent: false
     });
     expect(noConsent.status).toBe(400);
@@ -92,11 +103,11 @@ describe('Health & Auth API', () => {
 
   it('keeps rejected and suspended accounts on the status-only path and records a status notification', async () => {
     await runSeed({ silent: true });
-    const signup = await request(app).post('/api/v1/auth/register').send({
-      name: 'Riya Joshi', email: 'review@example.com', password: 'Password123', phone: '9876543210',
+    const signup = await request(app).post('/api/v1/auth/register').set('Authorization', `Bearer ${firebaseTestToken('review@example.com')}`).send({
+      name: 'Riya Joshi', email: 'review@example.com', phone: '9876543210',
       applicantType: 'school_parent', studentCode: 'STU-1001', relationshipToStudent: 'Guardian', consent: true
     });
-    const manager = await request(app).post('/api/v1/auth/login').send({ email: 'manager@saferoad.edu', password: 'SafeRoad123!' });
+    const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
     const reject = await request(app).patch(`/api/v1/users/${signup.body.data.user._id}/approval`)
       .set('Authorization', `Bearer ${manager.body.data.accessToken}`).send({ status: 'rejected' });
     expect(reject.status).toBe(200);
@@ -114,14 +125,14 @@ describe('Health & Auth API', () => {
 
   it('registers college applicants as students and only enables their linked transport record after staff approval', async () => {
     await runSeed({ silent: true });
-    const signup = await request(app).post('/api/v1/auth/register').send({
-      name: 'Aarohi Patil', email: 'college@example.com', password: 'Password123', phone: '9876543210',
+    const signup = await request(app).post('/api/v1/auth/register').set('Authorization', `Bearer ${firebaseTestToken('college@example.com')}`).send({
+      name: 'Aarohi Patil', email: 'college@example.com', phone: '9876543210',
       applicantType: 'college_student', studentCode: 'STU-1001', consent: true
     });
     expect(signup.status).toBe(201);
     expect(signup.body.data.user.role).toBe('student');
     expect(signup.body.data.user.approvalStatus).toBe('pending');
-    const manager = await request(app).post('/api/v1/auth/login').send({ email: 'manager@saferoad.edu', password: 'SafeRoad123!' });
+    const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
     const decision = await request(app).patch(`/api/v1/users/${signup.body.data.user._id}/approval`)
       .set('Authorization', `Bearer ${manager.body.data.accessToken}`).send({ status: 'approved' });
     expect(decision.status).toBe(200);
@@ -130,14 +141,12 @@ describe('Health & Auth API', () => {
     expect(overview.body.data.children).toHaveLength(1);
   });
 
-  it('logs in, refreshes token via httpOnly cookie, changes password, and supports dev reset', async () => {
+  it('creates a Firebase-linked session, refreshes it, and removes legacy password endpoints', async () => {
     await runSeed({ silent: true });
 
     const agent = request.agent(app);
-    const loginRes = await agent.post('/api/v1/auth/login').send({
-      email: 'claire.parent@saferoad.edu',
-      password: 'SafeRoad123!'
-    });
+    const seeded = await loginWithFirebase(agent, app, 'claire.parent@saferoad.edu');
+    const loginRes = seeded;
     expect(loginRes.status).toBe(200);
     const token1 = loginRes.body.data.accessToken;
 
@@ -151,25 +160,21 @@ describe('Health & Auth API', () => {
     expect(refreshRes.status).toBe(200);
     expect(refreshRes.body.data.accessToken).toBeTruthy();
 
-    const forgotRes = await request(app)
-      .post('/api/v1/auth/forgot-password')
-      .send({ email: 'claire.parent@saferoad.edu' });
-    expect(forgotRes.status).toBe(200);
-    expect(forgotRes.body.data.devResetToken).toBeTruthy();
+    const legacyLogin = await request(app).post('/api/v1/auth/login').send({ email: 'claire.parent@saferoad.edu', password: 'unused-test-input' });
+    expect(legacyLogin.status).toBe(404);
+    const legacyReset = await request(app).post('/api/v1/auth/reset-password').send({ token: 'unused-token', newPassword: 'NewSafePassword99' });
+    expect(legacyReset.status).toBe(404);
+  });
 
-    const resetRes = await request(app)
-      .post('/api/v1/auth/reset-password')
-      .send({
-        token: forgotRes.body.data.devResetToken,
-        newPassword: 'NewSafePassword99'
-      });
-    expect(resetRes.status).toBe(200);
+  it('links a verified Google identity to its matching school account', async () => {
+    await runSeed({ silent: true });
+    const googleSession = await request(app)
+      .post('/api/v1/auth/firebase/session')
+      .set('Authorization', `Bearer ${googleFirebaseTestToken('claire.parent@saferoad.edu')}`);
 
-    const newLogin = await request(app).post('/api/v1/auth/login').send({
-      email: 'claire.parent@saferoad.edu',
-      password: 'NewSafePassword99'
-    });
-    expect(newLogin.status).toBe(200);
+    expect(googleSession.status).toBe(200);
+    expect(googleSession.body.data.user.email).toBe('claire.parent@saferoad.edu');
+    expect(googleSession.body.data.accessToken).toBeTruthy();
   });
 
   it('rejects missing, invalid, and expired tokens', async () => {
@@ -191,10 +196,7 @@ describe('Health & Auth API', () => {
 
   it('uploads and removes a profile avatar image', async () => {
     await runSeed({ silent: true });
-    const loginRes = await request(app).post('/api/v1/auth/login').send({
-      email: 'claire.parent@saferoad.edu',
-      password: 'SafeRoad123!'
-    });
+    const loginRes = await loginWithFirebase(request, app, 'claire.parent@saferoad.edu');
     const token = loginRes.body.data.accessToken;
 
     // 1x1 PNG buffer

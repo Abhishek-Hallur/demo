@@ -27,8 +27,8 @@ export const complete = asyncHandler(async (req, res) => {
   return sendSuccess(res, data);
 });
 
-export const simulateStep = asyncHandler(async (req, res) => {
-  const data = await tripService.simulateTripStep(req.user, req.params.id, req.body);
+export const updateLocation = asyncHandler(async (req, res) => {
+  const data = await tripService.updateTripLocation(req.user, req.params.id, req.body);
   return sendSuccess(res, data);
 });
 

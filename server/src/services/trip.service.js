@@ -26,7 +26,8 @@ export function computeStopEtas(route, trip) {
   const stops = [...(route?.stops || [])].sort((a, b) => a.order - b.order);
   const currentOrder = trip?.currentStopOrder || 0;
   const currentLoc = trip?.currentLocation;
-  const speedMps = Math.max((currentLoc?.speedKmh || 28) * (1000 / 3600), 6.5);
+  const locationFresh = currentLoc?.updatedAt && Date.now() - new Date(currentLoc.updatedAt).getTime() <= 120_000;
+  const speedMps = (currentLoc?.speedKmh || 0) * (1000 / 3600);
   const delayMinutes = trip?.delayMinutes || 0;
 
   let cumulativeMeters = 0;
@@ -40,6 +41,8 @@ export function computeStopEtas(route, trip) {
     if (trip.status === 'completed' || stop.order <= currentOrder) {
       status = 'passed';
       etaMinutes = 0;
+    } else if (!locationFresh || !currentLoc || speedMps <= 0) {
+      etaMinutes = null;
     } else {
       const segmentMeters = haversineMeters(prevLat, prevLng, stop.lat, stop.lng);
       cumulativeMeters += segmentMeters;
@@ -146,8 +149,6 @@ export async function createTrip(user, { busId, routeId, driverId, scheduledStar
     updatedAt: new Date()
   }));
 
-  const firstStop = [...route.stops].sort((a, b) => a.order - b.order)[0];
-
   const created = await Trip.create({
     busId,
     routeId,
@@ -155,9 +156,6 @@ export async function createTrip(user, { busId, routeId, driverId, scheduledStar
     status: 'scheduled',
     scheduledStartAt: scheduledStartAt || new Date(),
     currentStopOrder: 0,
-    currentLocation: firstStop
-      ? { lat: firstStop.lat, lng: firstStop.lng, speedKmh: 0, updatedAt: new Date() }
-      : undefined,
     studentCheckins
   });
 
@@ -210,34 +208,14 @@ export async function startTrip(user, tripId) {
   }
 
   const route = await Route.findById(trip.routeId).lean();
-  const sortedStops = [...(route?.stops || [])].sort((a, b) => a.order - b.order);
-  const firstStop = sortedStops[0];
-
   trip.status = 'in_progress';
   trip.startedAt = trip.startedAt || new Date();
-  trip.currentStopOrder = Math.max(trip.currentStopOrder || 0, 1);
-  if (firstStop) {
-    trip.currentLocation = {
-      lat: firstStop.lat,
-      lng: firstStop.lng,
-      speedKmh: 28,
-      updatedAt: new Date()
-    };
-    await Bus.updateOne(
-      { _id: trip.busId },
-      {
-        $set: {
-          currentLocation: {
-            lat: firstStop.lat,
-            lng: firstStop.lng,
-            speedKmh: 28,
-            heading: 45,
-            updatedAt: new Date()
-          }
-        }
-      }
-    );
-  }
+  trip.currentStopOrder = trip.currentStopOrder || 0;
+  trip.currentLocation = null;
+  await Bus.updateOne(
+    { _id: trip.busId },
+    { $set: { currentLocation: null, status: 'active' } }
+  );
 
   await trip.save();
 
@@ -269,102 +247,40 @@ export async function completeTrip(user, tripId) {
     throw new ApiError(400, 'ALREADY_COMPLETED', 'Trip is already completed');
   }
 
-  const route = await Route.findById(trip.routeId).lean();
-  const sortedStops = [...(route?.stops || [])].sort((a, b) => a.order - b.order);
-  const lastStop = sortedStops[sortedStops.length - 1];
-
   trip.status = 'completed';
   trip.endedAt = new Date();
-  if (sortedStops.length) {
-    trip.currentStopOrder = sortedStops[sortedStops.length - 1].order;
-  }
-  if (lastStop) {
-    trip.currentLocation = {
-      lat: lastStop.lat,
-      lng: lastStop.lng,
-      speedKmh: 0,
-      updatedAt: new Date()
-    };
-    await Bus.updateOne(
-      { _id: trip.busId },
-      {
-        $set: {
-          currentLocation: {
-            lat: lastStop.lat,
-            lng: lastStop.lng,
-            speedKmh: 0,
-            heading: 0,
-            updatedAt: new Date()
-          }
-        }
-      }
-    );
-  }
 
-  await trip.save();
+  await Promise.all([
+    trip.save(),
+    Bus.updateOne({ _id: trip.busId }, { $set: { status: 'inactive' } })
+  ]);
   return getTripById(user, trip._id);
 }
 
-export async function simulateTripStep(user, tripId, payload = {}) {
+export async function updateTripLocation(user, tripId, payload) {
   const trip = await Trip.findById(tripId);
-  if (!trip) {
-    throw new ApiError(404, 'NOT_FOUND', 'Trip not found');
-  }
+  if (!trip) throw new ApiError(404, 'NOT_FOUND', 'Trip not found');
   await assertTripDriverOrManager(user, trip);
-
   if (!['in_progress', 'delayed'].includes(trip.status)) {
-    throw new ApiError(400, 'TRIP_NOT_ACTIVE', 'Start the trip before updating GPS coordinates');
+    throw new ApiError(400, 'TRIP_NOT_ACTIVE', 'Start the route before sharing GPS location');
   }
 
   const route = await Route.findById(trip.routeId).lean();
-  const sortedStops = [...(route?.stops || [])].sort((a, b) => a.order - b.order);
-
-  if (!sortedStops.length) {
-    throw new ApiError(400, 'NO_STOPS', 'Route has no stops to simulate');
-  }
-
-  let nextLat = payload.lat;
-  let nextLng = payload.lng;
-  const nextSpeed = payload.speedKmh ?? 32;
-  let reachedStop = null;
-
-  if (nextLat === undefined || nextLng === undefined) {
-    const targetStop =
-      sortedStops.find((s) => s.order > trip.currentStopOrder) ||
-      sortedStops[sortedStops.length - 1];
-
-    const curLat = trip.currentLocation?.lat ?? sortedStops[0].lat;
-    const curLng = trip.currentLocation?.lng ?? sortedStops[0].lng;
-
-    if (payload.advanceStop) {
-      nextLat = targetStop.lat;
-      nextLng = targetStop.lng;
-      trip.currentStopOrder = targetStop.order;
-      reachedStop = targetStop;
-    } else {
-      const dist = haversineMeters(curLat, curLng, targetStop.lat, targetStop.lng);
-      if (dist <= 260) {
-        nextLat = targetStop.lat;
-        nextLng = targetStop.lng;
-        trip.currentStopOrder = targetStop.order;
-        reachedStop = targetStop;
-      } else {
-        const fraction = Math.min(0.45, 250 / dist);
-        nextLat = Number((curLat + (targetStop.lat - curLat) * fraction).toFixed(6));
-        nextLng = Number((curLng + (targetStop.lng - curLng) * fraction).toFixed(6));
-      }
-    }
-  }
-
+  const stops = [...(route?.stops || [])].sort((a, b) => a.order - b.order);
+  const receivedAt = new Date();
   trip.currentLocation = {
-    lat: nextLat,
-    lng: nextLng,
-    speedKmh: nextSpeed,
-    updatedAt: new Date()
+    lat: payload.lat,
+    lng: payload.lng,
+    speedKmh: payload.speedKmh,
+    updatedAt: receivedAt
   };
 
-  const receivedAt = new Date();
-  const busLocation = { lat: nextLat, lng: nextLng, speedKmh: nextSpeed, heading: 90, updatedAt: receivedAt };
+  const nextStop = stops.find((stop) => stop.order > (trip.currentStopOrder || 0));
+  if (nextStop && haversineMeters(payload.lat, payload.lng, nextStop.lat, nextStop.lng) <= 80) {
+    trip.currentStopOrder = nextStop.order;
+  }
+
+  const busLocation = { ...trip.currentLocation, heading: payload.heading ?? null };
   const [, busUpdate] = await Promise.all([
     trip.save(),
     Bus.updateOne(
@@ -375,34 +291,8 @@ export async function simulateTripStep(user, tripId, payload = {}) {
   if (!busUpdate.matchedCount) {
     await Bus.updateOne({ _id: trip.busId }, { $set: { currentLocation: busLocation } });
   }
-
-  if (reachedStop) {
-    const approachingStop = sortedStops.find((s) => s.order === reachedStop.order + 1);
-    if (approachingStop) {
-      const studentsAtNextStop = await Student.find({
-        routeId: trip.routeId,
-        isActive: true,
-        $or: [{ pickupStopId: approachingStop._id }, { dropoffStopId: approachingStop._id }]
-      })
-        .select('parentId linkedAccountIds')
-        .lean();
-
-      await createNotificationsForUsers(
-        studentAccountRecipients(studentsAtNextStop),
-        {
-          type: 'bus_arriving',
-          title: `Bus arriving at ${approachingStop.name}`,
-          message: `Bus on ${route.name} has passed ${reachedStop.name} and is approaching ${approachingStop.name}.`,
-          relatedTripId: trip._id,
-          relatedBusId: trip.busId
-        }
-      );
-    }
-  }
-
   return getTripById(user, trip._id);
 }
-
 export async function delayTrip(user, tripId, { delayMinutes, delayReason }) {
   const trip = await Trip.findById(tripId);
   if (!trip) {

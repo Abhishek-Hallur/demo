@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const systemSettingSchema = new mongoose.Schema(
   {
@@ -10,30 +11,23 @@ const systemSettingSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
-      default: 'Oakridge Preparatory Academy'
+      default: 'Your school'
     },
     supportEmail: {
       type: String,
-      required: true,
       trim: true,
-      default: 'transport@saferoad.edu'
+      default: ''
     },
     supportPhone: {
       type: String,
       trim: true,
-      default: '+1 (555) 234-8900'
+      default: ''
     },
     delayAlertThresholdMinutes: {
       type: Number,
       min: 1,
       max: 120,
       default: 5
-    },
-    simulationStepMeters: {
-      type: Number,
-      min: 50,
-      max: 2000,
-      default: 350
     },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -48,4 +42,6 @@ const systemSettingSchema = new mongoose.Schema(
 
 systemSettingSchema.index({ key: 1 }, { unique: true });
 
-export const SystemSetting = mongoose.model('SystemSetting', systemSettingSchema);
+export const SystemSetting = registerModel('SystemSetting', systemSettingSchema, 'systemSettings', {
+  updatedBy: { collection: 'users' }
+});

@@ -8,7 +8,7 @@ import {
   checkinParamsSchema,
   createTripSchema,
   delayTripSchema,
-  simulateStepSchema,
+  tripLocationSchema,
   tripListQuerySchema,
   updateCheckinSchema
 } from '../validators/trip.validator.js';
@@ -42,11 +42,11 @@ router.post(
   validate({ params: idParamSchema }),
   tripController.complete
 );
-router.post(
-  '/:id/simulate-step',
+router.patch(
+  '/:id/location',
   requireRoles('driver', 'manager', 'admin'),
-  validate({ params: idParamSchema, body: simulateStepSchema }),
-  tripController.simulateStep
+  validate({ params: idParamSchema, body: tripLocationSchema }),
+  tripController.updateLocation
 );
 router.patch(
   '/:id/delay',

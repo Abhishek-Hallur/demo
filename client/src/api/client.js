@@ -35,7 +35,7 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  if (inMemoryAccessToken) {
+  if (inMemoryAccessToken && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${inMemoryAccessToken}`;
   }
   return config;
@@ -49,9 +49,9 @@ api.interceptors.response.use(
     const originalRequest = error.config;
     const status = error.response?.status;
     const isAuthRefresh = originalRequest?.url?.includes('/auth/refresh');
-    const isAuthLogin = originalRequest?.url?.includes('/auth/login');
+    const isFirebaseAuthRequest = originalRequest?.url?.includes('/auth/firebase/');
 
-    if (status === 401 && !originalRequest._retry && !isAuthRefresh && !isAuthLogin) {
+    if (status === 401 && !originalRequest._retry && !isAuthRefresh && !isFirebaseAuthRequest) {
       originalRequest._retry = true;
       try {
         if (!refreshPromise) {

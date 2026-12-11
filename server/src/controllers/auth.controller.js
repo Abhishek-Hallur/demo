@@ -25,15 +25,29 @@ function clearRefreshCookie(res) {
 }
 
 export const register = asyncHandler(async (req, res) => {
-  const result = await authService.registerUser(req.body);
+  const result = await authService.registerUser({
+    ...req.body,
+    email: String(req.firebaseIdentity.email || '').trim().toLowerCase(),
+    firebaseUid: req.firebaseIdentity.uid
+  });
   setRefreshCookie(res, result.refreshToken);
   return sendSuccess(res, { user: result.user, accessToken: result.accessToken }, 201);
 });
 
-export const login = asyncHandler(async (req, res) => {
-  const result = await authService.loginUser(req.body);
+export const firebaseSession = asyncHandler(async (req, res) => {
+  const result = await authService.getUserByFirebaseIdentity({
+    uid: req.firebaseIdentity.uid,
+    email: req.firebaseIdentity.email,
+    emailVerified: req.firebaseIdentity.email_verified,
+    signInProvider: req.firebaseIdentity.firebase?.sign_in_provider
+  });
   setRefreshCookie(res, result.refreshToken);
-  return sendSuccess(res, { user: result.user, accessToken: result.accessToken }, 200);
+  return sendSuccess(res, { user: result.user, accessToken: result.accessToken });
+});
+
+export const migrateFirebaseAccount = asyncHandler(async (req, res) => {
+  const result = await authService.migrateLegacyAccount(req.body);
+  return sendSuccess(res, result);
 });
 
 export const refresh = asyncHandler(async (req, res) => {

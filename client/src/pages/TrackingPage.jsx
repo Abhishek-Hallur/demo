@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bus, Clock, Gauge, Navigation, Pause, Phone, Play, RefreshCw, UserCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Bus, Clock, Gauge, Phone, RefreshCw, UserCheck } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, getApiErrorMessage } from '../api/client.js';
 import { Badge, StopEtaBadge } from '../components/Badge.jsx';
@@ -8,17 +8,13 @@ import { Button } from '../components/Button.jsx';
 import { Card, StatCard } from '../components/Card.jsx';
 import { CorridorAreaChart, StopEtaTelemetryChart } from '../components/Figures.jsx';
 import { FleetMap } from '../components/FleetMap.jsx';
-import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/StateBlocks.jsx';
+import { EmptyState, ErrorState, LoadingState } from '../components/StateBlocks.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export function TrackingPage() {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
   const [selectedBusId, setSelectedBusId] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
-  const [autoSimulate, setAutoSimulate] = useState(false);
-  const [banner, setBanner] = useState('');
-  const [actionError, setActionError] = useState('');
 
   const trackingQuery = useQuery({
     queryKey: ['tracking', 'live'],
@@ -26,7 +22,7 @@ export function TrackingPage() {
       const res = await api.get('/tracking/live');
       return res.data.data;
     },
-    refetchInterval: 8000
+    refetchInterval: 4000
   });
 
   const buses = trackingQuery.data?.buses || [];
@@ -43,7 +39,8 @@ export function TrackingPage() {
 
   const filteredBuses = enrichedBuses.filter((b) => {
     if (statusFilter === 'delayed') return b.isDelayed;
-    if (statusFilter === 'on_time') return !b.isDelayed;
+    if (statusFilter === 'active') return ['active', 'idle'].includes(b.telemetryStatus);
+    if (statusFilter === 'offline') return b.telemetryStatus === 'offline';
     return true;
   });
 
@@ -65,37 +62,8 @@ export function TrackingPage() {
       const res = await api.get(`/trips/${activeTripForBus._id}`);
       return res.data.data;
     },
-    refetchInterval: 8000
+    refetchInterval: 4000
   });
-
-  const simulateMutation = useMutation({
-    mutationFn: async (tripId) => {
-      const res = await api.post(`/trips/${tripId}/simulate-step`, {});
-      return res.data.data;
-    },
-    onSuccess: () => {
-      setActionError('');
-      queryClient.invalidateQueries({ queryKey: ['tracking', 'live'] });
-      if (activeTripForBus?._id) {
-        queryClient.invalidateQueries({ queryKey: ['trip', activeTripForBus._id] });
-      }
-      setBanner('Simulated GPS position updated along route.');
-    },
-    onError: (err) => {
-      setAutoSimulate(false);
-      setActionError(getApiErrorMessage(err, 'Failed to step GPS simulation'));
-    }
-  });
-
-  const canSimulate = ['driver', 'manager', 'admin'].includes(user?.role);
-
-  useEffect(() => {
-    if (!autoSimulate || !activeTripForBus?._id || !canSimulate) return;
-    const id = setInterval(() => {
-      simulateMutation.mutate(activeTripForBus._id);
-    }, 4500);
-    return () => clearInterval(id);
-  }, [autoSimulate, activeTripForBus?._id, canSimulate]);
 
   if (trackingQuery.isLoading) {
     return <LoadingState rows={4} label="Loading live fleet coordinates" />;
@@ -122,9 +90,8 @@ export function TrackingPage() {
     }
   }
 
-  const activeSpeed = Math.round(
-    (activeTripForBus?.currentLocation || activeBus?.currentLocation)?.speedKmh ?? 0
-  );
+  const speedReading = (activeTripForBus?.currentLocation || activeBus?.currentLocation)?.speedKmh;
+  const activeSpeed = speedReading == null ? null : Math.round(speedReading);
   const approachingStop = stopEtas.find((s) => s.status === 'approaching') || null;
   const passedStops = stopEtas.filter((s) => s.status === 'passed').length;
 
@@ -133,49 +100,28 @@ export function TrackingPage() {
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
           <p className="page-eyebrow">
-            <span className={`status-dot ${trackingQuery.isError ? 'status-dot-red' : 'status-dot-green'}`} aria-hidden="true" />
-            {trackingQuery.isError ? 'Reconnecting to GPS feed' : `GPS feed · updated ${Math.max(0, Math.floor((Date.now() - trackingQuery.dataUpdatedAt) / 1000))} sec ago`}
+            <span className={`status-dot ${trackingQuery.isError ? 'status-dot-red' : activeBus?.telemetryStatus === 'offline' ? 'status-dot-muted' : 'status-dot-green'}`} aria-hidden="true" />
+            {trackingQuery.isError
+              ? 'Reconnecting to location service'
+              : activeBus?.telemetryStatus === 'offline'
+                ? 'Waiting for the driver GPS signal'
+                : `Live GPS · checked ${Math.max(0, Math.floor((Date.now() - trackingQuery.dataUpdatedAt) / 1000))} sec ago`}
           </p>
           <h1 className="page-title">Live bus locations</h1>
           <p className="page-subtitle">
             {user?.role === 'parent'
-              ? 'Live route and bus location assigned to your children'
-              : 'Monitor active buses, route stop progress, and simulated GPS movement'}
+              ? 'See the latest bus location shared by your school driver'
+              : 'See bus locations sent by drivers during active routes'}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          {autoSimulate ? <Badge tone="amber" dot="amber">Auto-simulate active</Badge> : null}
           <Button variant="ghost" size="sm" onClick={() => trackingQuery.refetch()}>
             <RefreshCw size={16} strokeWidth={1.5} />
             <span>Refresh</span>
           </Button>
-          {canSimulate && activeTripForBus && ['in_progress', 'delayed'].includes(activeTripForBus.status) ? (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={simulateMutation.isPending}
-                onClick={() => simulateMutation.mutate(activeTripForBus._id)}
-              >
-                <Navigation size={16} strokeWidth={1.5} />
-                <span>Step GPS</span>
-              </Button>
-              <Button
-                variant={autoSimulate ? 'danger' : 'primary'}
-                size="sm"
-                aria-pressed={autoSimulate}
-                onClick={() => setAutoSimulate((v) => !v)}
-              >
-                {autoSimulate ? <Pause size={16} strokeWidth={1.5} /> : <Play size={16} strokeWidth={1.5} />}
-                <span>{autoSimulate ? 'Stop auto-sim' : 'Auto-simulate'}</span>
-              </Button>
-            </>
-          ) : null}
         </div>
       </div>
 
-      <SuccessBanner message={banner} onDismiss={() => setBanner('')} />
-      {actionError ? <ErrorState title="Simulation error" message={actionError} /> : null}
       {trackingQuery.isError && trackingQuery.data ? (
         <div role="status" className="alert alert-warning" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <span>GPS connection interrupted. Showing the last received positions while the feed retries.</span>
@@ -202,14 +148,14 @@ export function TrackingPage() {
               />
               <StatCard
                 label="Live speed"
-                value={`${activeSpeed} km/h`}
+                value={activeSpeed == null ? '—' : `${activeSpeed} km/h`}
                 hint={selectedRoute?.code || selectedRoute?.name || 'No route assigned'}
                 icon={Gauge}
                 iconTone="green"
               />
               <StatCard
                 label="Time to next stop"
-                value={approachingStop ? `${approachingStop.etaMinutes} min` : stopEtas.length ? 'Done' : '—'}
+                value={approachingStop ? `${approachingStop.etaMinutes} min` : stopEtas.length && stopEtas.every((stop) => stop.status === 'passed') ? 'Done' : stopEtas.length ? 'Waiting for GPS' : '—'}
                 hint={
                   approachingStop
                     ? `${approachingStop.name} (${passedStops}/${stopEtas.length})`
@@ -270,13 +216,14 @@ export function TrackingPage() {
                     {activeBus ? `${activeBus.busNumber} · ${selectedRoute?.name || 'Unassigned corridor'}` : 'Fleet map'}
                   </h2>
                   <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    {activeSpeed} km/h &middot; {filteredBuses.length} vehicle{filteredBuses.length === 1 ? '' : 's'}
+                    {activeSpeed == null ? 'Speed unavailable' : `${activeSpeed} km/h`} · {filteredBuses.length} vehicle{filteredBuses.length === 1 ? '' : 's'}
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   {[
                     { id: 'all', label: `All (${enrichedBuses.length})` },
-                    { id: 'on_time', label: 'On time' },
+                    { id: 'active', label: 'Live' },
+                    { id: 'offline', label: 'Offline' },
                     { id: 'delayed', label: 'Delayed' }
                   ].map((opt) => (
                     <button
@@ -312,7 +259,7 @@ export function TrackingPage() {
                     Tracked vehicles
                   </h2>
                   <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    {filteredBuses.length} online
+                    {filteredBuses.filter((bus) => bus.telemetryStatus === 'active').length} live
                   </span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
@@ -366,7 +313,7 @@ export function TrackingPage() {
 
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: 'var(--text-muted)', width: '100%' }}>
                             <span>{bus.driverId?.name || 'No driver assigned'}</span>
-                            <span className="mono">{Math.round(bus.currentLocation?.speedKmh ?? 0)} km/h · {bus.lastSignalAt ? new Date(bus.lastSignalAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'No signal'}</span>
+                            <span className="mono">{bus.currentLocation?.speedKmh == null ? 'Speed unavailable' : `${Math.round(bus.currentLocation.speedKmh)} km/h`} · {bus.lastSignalAt ? new Date(bus.lastSignalAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'No signal'}</span>
                           </div>
 
                           {trip ? (

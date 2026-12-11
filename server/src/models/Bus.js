@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
+import { registerModel } from './registerModel.js';
 
 const locationSchema = new mongoose.Schema(
   {
     lat: { type: Number, min: -90, max: 90, required: true },
     lng: { type: Number, min: -180, max: 180, required: true },
-    speedKmh: { type: Number, min: 0, max: 140, default: 0 },
-    heading: { type: Number, min: 0, max: 360, default: 0 },
+    speedKmh: { type: Number, min: 0, max: 140, default: null },
+    heading: { type: Number, min: 0, max: 360, default: null },
     updatedAt: { type: Date, default: Date.now }
   },
   { _id: false }
@@ -49,13 +50,7 @@ const busSchema = new mongoose.Schema(
     },
     currentLocation: {
       type: locationSchema,
-      default: () => ({
-        lat: 18.5204,
-        lng: 73.8567,
-        speedKmh: 0,
-        heading: 0,
-        updatedAt: new Date()
-      })
+      default: null
     },
     photoUrl: {
       type: String,
@@ -72,4 +67,7 @@ busSchema.index({ plateNumber: 1 }, { unique: true });
 busSchema.index({ status: 1 });
 busSchema.index({ driverId: 1 });
 
-export const Bus = mongoose.model('Bus', busSchema);
+export const Bus = registerModel('Bus', busSchema, 'buses', {
+  driverId: { collection: 'users' },
+  assignedRouteId: { collection: 'routes' }
+});

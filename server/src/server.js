@@ -1,12 +1,12 @@
 import { app } from './app.js';
-import { connectDb, disconnectDb } from './config/db.js';
+import { disconnectDb } from './config/db.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import { pathToFileURL } from 'node:url';
 
 let server;
 
 async function start() {
-  await connectDb(env.MONGO_URI);
   server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, 'SafeRoad API listening');
   });
@@ -24,7 +24,11 @@ async function shutdown(signal) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-start().catch((err) => {
-  logger.error({ err }, 'Failed to start SafeRoad server');
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  start().catch((err) => {
+    logger.error({ err }, 'Failed to start SafeRoad server');
+    process.exit(1);
+  });
+}
+
+export default app;

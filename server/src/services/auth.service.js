@@ -38,7 +38,10 @@ export function sanitizeUser(userDoc) {
   return obj;
 }
 
-export async function registerUser({ name, email, password, phone, applicantType, studentCode, relationshipToStudent, consent }) {
+export async function registerUser({ name, email, firebaseUid, phone, applicantType, studentCode, relationshipToStudent, consent }) {
+  if (!firebaseUid || !email) {
+    throw new ApiError(401, 'FIREBASE_IDENTITY_REQUIRED', 'Please sign in before submitting your registration');
+  }
   const existing = await User.findOne({ email }).select('_id').lean();
   if (existing) {
     throw new ApiError(409, 'EMAIL_EXISTS', 'An account with this email already exists', {
@@ -61,11 +64,10 @@ export async function registerUser({ name, email, password, phone, applicantType
     throw new ApiError(400, 'CONSENT_REQUIRED', 'Consent is required before registration can be submitted');
   }
 
-  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   const user = await User.create({
     name,
     email,
-    passwordHash,
+    firebaseUid,
     role: applicantType === 'college_student' ? 'student' : 'parent',
     phone,
     isActive: true,
@@ -100,6 +102,63 @@ export async function registerUser({ name, email, password, phone, applicantType
 
   const tokens = await issueAuthTokens(user);
   return { user: sanitizeUser(user), ...tokens };
+}
+
+export async function getUserByFirebaseIdentity({ uid, email, emailVerified, signInProvider }) {
+  let user = await User.findOne({ firebaseUid: uid }).lean();
+  if (!user && emailVerified && signInProvider === 'google.com' && email) {
+    user = await User.findOneAndUpdate(
+      { email: String(email).trim().toLowerCase(), $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }] },
+      { $set: { firebaseUid: uid }, $unset: { passwordHash: 1 } },
+      { new: true }
+    ).lean();
+  }
+  if (!user || user.email.toLowerCase() !== String(email || '').toLowerCase()) {
+    throw new ApiError(404, 'SCHOOL_ACCOUNT_NOT_FOUND', 'This email is not linked to a SafeRoad school account. Ask your school for help.');
+  }
+  if (!user.isActive) throw new ApiError(403, 'ACCOUNT_DISABLED', 'Your account has been deactivated');
+  const tokens = await issueAuthTokens(user);
+  return { user: sanitizeUser(user), ...tokens };
+}
+
+export async function migrateLegacyAccount({ email, password }) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const user = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
+  if (!user || !user.passwordHash || !await bcrypt.compare(password, user.passwordHash)) {
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+  }
+  if (!user.isActive) throw new ApiError(403, 'ACCOUNT_DISABLED', 'Your account has been deactivated');
+  if (user.firebaseUid) throw new ApiError(409, 'ACCOUNT_ALREADY_LINKED', 'This account is already linked. Please sign in again.');
+
+  const { getFirebaseAdminAuth } = await import('./firebase-admin.js');
+  const firebase = getFirebaseAdminAuth();
+  let firebaseUser;
+  try {
+    firebaseUser = await firebase.createUser({
+      email: normalizedEmail,
+      password,
+      displayName: user.name,
+      emailVerified: true,
+      disabled: false
+    });
+  } catch (error) {
+    if (error?.code === 'auth/email-already-exists') {
+      throw new ApiError(409, 'FIREBASE_EMAIL_EXISTS', 'This email already has a Firebase login. Contact your school to link it safely.');
+    }
+    throw error;
+  }
+
+  const linked = await User.findOneAndUpdate(
+    { _id: user._id, firebaseUid: { $exists: false } },
+    { $set: { firebaseUid: firebaseUser.uid }, $unset: { passwordHash: 1 } },
+    { new: true }
+  ).lean();
+  if (!linked) {
+    await firebase.deleteUser(firebaseUser.uid).catch(() => {});
+    throw new ApiError(409, 'ACCOUNT_ALREADY_LINKED', 'This account changed while it was being linked. Please sign in again.');
+  }
+  const customToken = await firebase.createCustomToken(firebaseUser.uid);
+  return { customToken };
 }
 
 export async function getApprovalStatus(userId) {
