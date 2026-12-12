@@ -25,7 +25,7 @@ SafeRoad helps a school share school bus updates with families. Parents can see 
 ## What you can do
 
 - **Parents:** See bus location and route updates for students linked to your account.
-- **Drivers:** See your route, update student pickup and drop-off, and report a problem.
+- **Drivers:** See your route and student pickup points, record check-in/boarding/drop-off, view live trip counts, and report a problem. Before a scheduled trip starts, drivers may add or remove students from that trip list; school student records remain managed by the school.
 - **School managers:** Manage buses, routes, students, trips, and account requests.
 - **School admins:** Manage staff accounts and school settings.
 - **New accounts:** Enter the student ID and the mobile number saved by the school. School staff must approve the request before bus details are shown.
@@ -34,7 +34,7 @@ Your school's buses, routes, student records, and accounts are stored in its Fir
 
 ## What you need
 
-- Node.js 20 or newer
+- Node.js 24.x (matches the server runtime)
 - A Firebase project with Authentication and a Cloud Firestore database
 - MongoDB only if you are copying the current MongoDB records into Firestore
 
@@ -76,7 +76,7 @@ Automated tests use made-up accounts and records in a separate test database. Th
 
 1. A driver opens **Navigation** on a phone and starts the assigned route.
 2. The driver allows location access in the browser. SafeRoad sends the phone's GPS reading while the route is active.
-3. Family and school maps check for new locations every few seconds. If GPS or internet stops, the map shows the last signal time and marks the bus offline.
+3. Family and school maps check for new locations about every 4 seconds. Student boarding status is refreshed on the same interval; the notification feed checks about every 5 seconds. If GPS or internet stops, the map shows the last signal time and marks the bus offline.
 
 GPS needs a secure website (HTTPS) in production. The browser asks the driver for permission. SafeRoad does not make up a bus location when no GPS reading is available.
 
