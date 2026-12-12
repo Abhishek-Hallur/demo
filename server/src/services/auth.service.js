@@ -53,7 +53,7 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
   let student = null;
   if (googleParent) {
     const matchingStudents = await Student.find({ guardianEmail: email })
-      .select('_id studentCode emergencyContact parentId isActive')
+      .select('_id fullName studentCode emergencyContact parentId isActive')
       .lean();
     student = matchingStudents.find((candidate) => candidate.isActive !== false) || null;
     if (!student) {
@@ -63,7 +63,7 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
     }
   } else {
     student = await Student.findOne({ studentCode: String(studentCode || '').trim().toUpperCase() })
-      .select('_id studentCode emergencyContact parentId isActive')
+      .select('_id fullName studentCode emergencyContact parentId isActive')
       .lean();
     if (student?.isActive === false) student = null;
     const submittedMobile = normalizeIndianMobile(phone);
@@ -101,25 +101,31 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
     consentVersion: 'transport-account-consent-v1'
   });
 
-  const approvers = await User.find({ role: { $in: ['admin', 'manager'] }, isActive: true })
-    .select('_id')
-    .lean();
+  const approvers = (await User.find({ role: { $in: ['admin', 'manager'] } })
+    .select('_id isActive')
+    .lean()).filter((approver) => approver.isActive !== false);
   const notice = {
     type: 'account_status',
     title: 'Registration request submitted',
     message: 'Your account request is waiting for the school to check it. You can see updates on the account status page.',
     relatedStudentId: student._id
   };
-  await Notification.insertMany([
-    { recipientId: user._id, ...notice },
-    ...approvers.map(({ _id }) => ({
-      recipientId: _id,
-      type: 'account_status',
-      title: 'New account approval request',
-      message: `${user.name} asked to use student ID ${student.studentCode}. Check the student ID and saved mobile number.`,
-      relatedStudentId: student._id
-    }))
-  ]);
+  try {
+    await Notification.insertMany([
+      { recipientId: user._id, ...notice },
+      ...approvers.map(({ _id }) => ({
+        recipientId: _id,
+        type: 'account_status',
+        title: 'New parent account request',
+        message: `${user.name} requested access to ${student.fullName}. Review the request under Sign-up requests.`,
+        relatedStudentId: student._id
+      }))
+    ]);
+  } catch (error) {
+    // The request is already saved. Keep signup successful so an alert write
+    // failure cannot strand the parent or hide the request from the approvals list.
+    logger.error({ err: error, userId: String(user._id) }, 'Could not create registration notifications; request remains pending');
+  }
 
   const tokens = await issueAuthTokens(user);
   return { user: sanitizeUser(user), ...tokens };

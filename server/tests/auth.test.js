@@ -18,6 +18,7 @@ vi.mock('../src/middleware/firebaseIdentity.js', () => ({
 import { app } from '../src/app.js';
 import { runSeed } from '../src/scripts/seed.js';
 import { Student } from '../src/models/Student.js';
+import { Notification } from '../src/models/Notification.js';
 import { env } from '../src/config/env.js';
 
 describe('Health & Auth API', () => {
@@ -133,6 +134,8 @@ describe('Health & Auth API', () => {
       });
     expect(signup.status, JSON.stringify(signup.body)).toBe(201);
     expect(signup.body.data.user.approvalStatus).toBe('pending');
+    const adminNotice = await Notification.findOne({ recipientId: manager.body.data.user._id, title: 'New parent account request' }).lean();
+    expect(adminNotice).toBeTruthy();
 
     const approved = await request(app)
       .patch(`/api/v1/users/${signup.body.data.user._id}/approval`)
