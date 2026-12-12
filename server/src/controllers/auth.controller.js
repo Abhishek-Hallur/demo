@@ -39,7 +39,8 @@ export const firebaseSession = asyncHandler(async (req, res) => {
     uid: req.firebaseIdentity.uid,
     email: req.firebaseIdentity.email,
     emailVerified: req.firebaseIdentity.email_verified,
-    signInProvider: req.firebaseIdentity.firebase?.sign_in_provider
+    signInProvider: req.firebaseIdentity.firebase?.sign_in_provider,
+    name: req.firebaseIdentity.name
   });
   setRefreshCookie(res, result.refreshToken);
   return sendSuccess(res, { user: result.user, accessToken: result.accessToken });

@@ -135,7 +135,7 @@ export function LoginPage() {
       navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
     } catch (err) {
       setServerError(err?.response?.status === 404
-        ? 'No SafeRoad account is linked to this Google email yet. Create an account using your school ID.'
+        ? 'This email is not set up for SafeRoad. School staff should use the email approved by the system owner. Parents and students need the ID issued by their school.'
         : getAuthErrorMessage(err));
       if (err?.code === 'auth/account-exists-with-different-credential' && err.customData?.email) {
         setValue('email', err.customData.email);
@@ -184,6 +184,9 @@ export function LoginPage() {
         <span aria-hidden="true" style={{ fontWeight: 700, fontSize: 18, marginRight: 10, color: '#4285F4' }}>G</span>
         Continue with Google
       </Button>
+      <p className="auth-form-subtitle" style={{ marginTop: 10, fontSize: 'var(--text-caption)' }}>
+        School admins use their approved email. Parents and students use the ID given by their school when creating an account.
+      </p>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, fontSize: 'var(--text-label)' }}>
         <Link to="/forgot-password" className="inline-action-link">Forgot password?</Link>

@@ -17,6 +17,9 @@ const envSchema = z.object({
   FIREBASE_PROJECT_ID: z.string().trim().min(1).optional(),
   FIREBASE_CLIENT_EMAIL: z.string().trim().email().optional(),
   FIREBASE_PRIVATE_KEY: z.string().trim().min(1).optional(),
+  ADMIN_EMAILS: z.string().default('').transform((value) =>
+    value.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)
+  ),
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
   COOKIE_SECURE: z

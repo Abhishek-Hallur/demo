@@ -104,16 +104,44 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
   return { user: sanitizeUser(user), ...tokens };
 }
 
-export async function getUserByFirebaseIdentity({ uid, email, emailVerified, signInProvider }) {
+export async function getUserByFirebaseIdentity({ uid, email, emailVerified, signInProvider, name }) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
   let user = await User.findOne({ firebaseUid: uid }).lean();
   if (!user && emailVerified && signInProvider === 'google.com' && email) {
     user = await User.findOneAndUpdate(
-      { email: String(email).trim().toLowerCase(), $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }] },
+      { email: normalizedEmail, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }] },
       { $set: { firebaseUid: uid }, $unset: { passwordHash: 1 } },
       { new: true }
     ).lean();
   }
-  if (!user || user.email.toLowerCase() !== String(email || '').toLowerCase()) {
+  if (!user && emailVerified && env.ADMIN_EMAILS.includes(normalizedEmail)) {
+    const existing = await User.findOne({ email: normalizedEmail }).lean();
+    if (existing && existing.firebaseUid && existing.firebaseUid !== uid) {
+      throw new ApiError(409, 'ADMIN_ACCOUNT_ALREADY_LINKED', 'This admin email is linked to a different sign-in. Contact the system owner.');
+    }
+    user = existing
+      ? await User.findOneAndUpdate(
+        { _id: existing._id, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }, { firebaseUid: uid }] },
+        { $set: { firebaseUid: uid, role: 'admin', isActive: true, approvalStatus: 'approved', ...(name ? { name } : {}) }, $unset: { passwordHash: 1 } },
+        { new: true }
+      ).lean()
+      : await User.create({
+        name: String(name || normalizedEmail.split('@')[0] || 'School Admin').trim().slice(0, 80),
+        email: normalizedEmail,
+        firebaseUid: uid,
+        role: 'admin',
+        isActive: true,
+        approvalStatus: 'approved'
+      }).then((created) => created.toObject());
+  }
+  if (user && user.email.toLowerCase() === normalizedEmail && emailVerified && env.ADMIN_EMAILS.includes(normalizedEmail) && user.role !== 'admin') {
+    user = await User.findOneAndUpdate(
+      { _id: user._id, firebaseUid: uid },
+      { $set: { role: 'admin', isActive: true, approvalStatus: 'approved', ...(name ? { name } : {}) } },
+      { new: true }
+    ).lean();
+  }
+  if (!user || user.email.toLowerCase() !== normalizedEmail) {
     throw new ApiError(404, 'SCHOOL_ACCOUNT_NOT_FOUND', 'This email is not linked to a SafeRoad school account. Ask your school for help.');
   }
   if (!user.isActive) throw new ApiError(403, 'ACCOUNT_DISABLED', 'Your account has been deactivated');
