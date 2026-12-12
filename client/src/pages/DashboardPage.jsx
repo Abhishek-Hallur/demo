@@ -34,7 +34,7 @@ export function DashboardPage() {
   const trackingQuery = useQuery({
     queryKey: ['tracking', 'live'],
     queryFn: async () => (await api.get('/tracking/live')).data.data,
-    refetchInterval: 15000
+    refetchInterval: 4000
   });
 
   const alertsQuery = useQuery({

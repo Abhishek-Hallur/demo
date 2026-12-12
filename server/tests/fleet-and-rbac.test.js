@@ -18,6 +18,7 @@ import { app } from '../src/app.js';
 import { runSeed } from '../src/scripts/seed.js';
 import { Bus } from '../src/models/Bus.js';
 import { Student } from '../src/models/Student.js';
+import { Trip } from '../src/models/Trip.js';
 
 async function loginAs(email) {
   const res = await loginWithFirebase(request, app, email);
@@ -123,8 +124,15 @@ describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
     const checkinRes = await request(app)
       .patch(`/api/v1/trips/${marcusTrip._id}/checkins/${mayaId}`)
       .set('Authorization', `Bearer ${marcus.token}`)
+      .send({ status: 'checked_in' });
+    expect(checkinRes.status, JSON.stringify(checkinRes.body)).toBe(200);
+    expect(checkinRes.body.data.trip.studentCheckins.find((entry) => String(entry.studentId._id) === String(mayaId)).status).toBe('checked_in');
+
+    const pickupRes = await request(app)
+      .patch(`/api/v1/trips/${marcusTrip._id}/checkins/${mayaId}`)
+      .set('Authorization', `Bearer ${marcus.token}`)
       .send({ status: 'picked_up' });
-    expect(checkinRes.status).toBe(200);
+    expect(pickupRes.status).toBe(200);
 
     const manifestIds = marcusTrip.studentCheckins.map((entry) => String(entry.studentId?._id || entry.studentId));
     const studentOffRoute = await Student.findOne({ _id: { $nin: manifestIds }, isActive: true }).lean();
@@ -200,6 +208,48 @@ describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
         role: 'driver'
       });
     expect(adminCreateUser.status).toBe(201);
+  });
+
+  it('lets an assigned driver safely adjust a scheduled trip manifest only', async () => {
+    await runSeed({ silent: true });
+    const marcus = await loginAs('marcus.driver@saferoad.edu');
+    const elena = await loginAs('elena.driver@saferoad.edu');
+    const tripsRes = await request(app).get('/api/v1/trips').set('Authorization', `Bearer ${marcus.token}`);
+    const trip = tripsRes.body.data[0];
+    const firstStudentId = trip.studentCheckins[0].studentId._id || trip.studentCheckins[0].studentId;
+    await Trip.findByIdAndUpdate(trip._id, { $set: { status: 'scheduled' } });
+
+    const forbidden = await request(app)
+      .get(`/api/v1/trips/${trip._id}/eligible-students`)
+      .set('Authorization', `Bearer ${elena.token}`);
+    expect(forbidden.status).toBe(403);
+
+    const removed = await request(app)
+      .delete(`/api/v1/trips/${trip._id}/students/${firstStudentId}`)
+      .set('Authorization', `Bearer ${marcus.token}`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.data.trip.studentCheckins.some((entry) => String(entry.studentId._id) === String(firstStudentId))).toBe(false);
+
+    const eligible = await request(app)
+      .get(`/api/v1/trips/${trip._id}/eligible-students`)
+      .set('Authorization', `Bearer ${marcus.token}`);
+    expect(eligible.status).toBe(200);
+    expect(eligible.body.data.some((student) => String(student._id) === String(firstStudentId))).toBe(true);
+
+    const added = await request(app)
+      .post(`/api/v1/trips/${trip._id}/students`)
+      .set('Authorization', `Bearer ${marcus.token}`)
+      .send({ studentId: firstStudentId });
+    expect(added.status).toBe(200);
+    expect(added.body.data.trip.studentCheckins.some((entry) => String(entry.studentId._id) === String(firstStudentId))).toBe(true);
+
+    await Trip.findByIdAndUpdate(trip._id, { $set: { status: 'in_progress' } });
+    const locked = await request(app)
+      .post(`/api/v1/trips/${trip._id}/students`)
+      .set('Authorization', `Bearer ${marcus.token}`)
+      .send({ studentId: firstStudentId });
+    expect(locked.status).toBe(409);
+    expect(locked.body.error.code).toBe('ROSTER_LOCKED');
   });
 
   it('accepts parent behavior complaints and driver breakdown reports', async () => {

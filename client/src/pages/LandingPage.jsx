@@ -194,6 +194,9 @@ export function LandingPage() {
             <Link to="/login" className="btn btn-primary btn-sm btn-pill">
               Parent sign in
             </Link>
+            <Link to="/login" className="btn btn-secondary btn-sm btn-pill">
+              Driver sign in
+            </Link>
           </div>
         </div>
       </header>
@@ -224,6 +227,10 @@ export function LandingPage() {
               <div className="school-hero__actions">
                 <Link to="/login" className="btn btn-coral btn-lg btn-pill">
                   <span>Parent sign in</span>
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+                <Link to="/login" className="btn btn-secondary btn-lg btn-pill">
+                  <span>Driver sign in</span>
                   <ArrowRight size={17} aria-hidden="true" />
                 </Link>
                 <Link to="/register" className="btn btn-primary btn-lg btn-pill">

@@ -14,6 +14,7 @@ const notificationSchema = new mongoose.Schema(
         'trip_started',
         'bus_arriving',
         'trip_delayed',
+        'student_checked_in',
         'student_pickup',
         'student_dropoff',
         'incident_alert',

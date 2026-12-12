@@ -552,7 +552,8 @@ export function NotificationsPage() {
         params: { page, limit: 12, isRead: unreadOnly ? 'false' : undefined }
       });
       return res.data;
-    }
+    },
+    refetchInterval: 5000
   });
 
   const markOneMutation = useMutation({

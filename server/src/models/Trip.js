@@ -24,7 +24,7 @@ const studentCheckinSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'picked_up', 'dropped_off', 'absent'],
+      enum: ['pending', 'checked_in', 'picked_up', 'dropped_off', 'absent'],
       default: 'pending'
     },
     updatedAt: {

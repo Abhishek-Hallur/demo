@@ -32,5 +32,7 @@ export const checkinParamsSchema = z.object({
 });
 
 export const updateCheckinSchema = z.object({
-  status: z.enum(['pending', 'picked_up', 'dropped_off', 'absent'])
+  status: z.enum(['pending', 'checked_in', 'picked_up', 'dropped_off', 'absent'])
 });
+
+export const tripStudentSchema = z.object({ studentId: objectIdSchema });

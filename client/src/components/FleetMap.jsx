@@ -92,6 +92,7 @@ export function FleetMap({
   buses = [],
   route = null,
   routes = [],
+  studentLocations = [],
   stopEtas = [],
   height = 420,
   selectedBusId = null,
@@ -273,6 +274,21 @@ export function FleetMap({
       }
     }
 
+    for (const student of studentLocations) {
+      if (!Number.isFinite(Number(student?.lat)) || !Number.isFinite(Number(student?.lng))) continue;
+      const statusColor = student.status === 'picked_up' ? '#15803d' : student.status === 'absent' ? '#b91c1c' : '#b45309';
+      const marker = L.circleMarker([Number(student.lat), Number(student.lng)], {
+        radius: 7,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: statusColor,
+        fillOpacity: 1
+      }).addTo(group);
+      const locationLabel = student.address || student.stopName || 'Assigned pickup point';
+      marker.bindPopup(`<div style="min-width:150px"><strong>${escapeHtml(student.name || 'Student')}</strong><div style="font-size:12px;color:var(--text-secondary);margin-top:3px">${escapeHtml(locationLabel)}</div><div style="font-size:12px;font-weight:600;margin-top:4px">${escapeHtml(student.statusLabel || student.status || 'Not checked in')}</div></div>`);
+      boundsPoints.push([Number(student.lat), Number(student.lng)]);
+    }
+
     const liveBusIds = new Set();
     for (const bus of buses) {
       if (bus?.currentLocation?.lat == null || bus?.currentLocation?.lng == null) continue;
@@ -325,7 +341,7 @@ export function FleetMap({
         map.fitBounds(boundsPoints, { padding: [46, 46], maxZoom: 15 });
       }
     }
-  }, [buses, route, routes, stopEtas, selectedBusId, highlightStopIds, onSelectBus]);
+  }, [buses, route, routes, studentLocations, stopEtas, selectedBusId, highlightStopIds, onSelectBus]);
 
   useEffect(() => {
     if (tileLayerRef.current) {
@@ -361,7 +377,7 @@ export function FleetMap({
     cursor: 'pointer'
   };
 
-  const hasLegend = showLegend && (buses.length > 0 || route?.stops?.length > 0);
+  const hasLegend = showLegend && (buses.length > 0 || route?.stops?.length > 0 || studentLocations.length > 0);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%', height }}>
@@ -463,6 +479,12 @@ export function FleetMap({
             <span style={{ width: 9, height: 9, borderRadius: '50%', backgroundColor: '#525252' }} />
             Passed stop
           </span>
+          {studentLocations.length > 0 ? (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 9, height: 9, borderRadius: '50%', backgroundColor: '#b45309' }} />
+              Student pickup point
+            </span>
+          ) : null}
         </div>
       ) : null}
     </div>

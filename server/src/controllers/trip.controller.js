@@ -17,6 +17,21 @@ export const getOne = asyncHandler(async (req, res) => {
   return sendSuccess(res, data);
 });
 
+export const eligibleStudents = asyncHandler(async (req, res) => {
+  const students = await tripService.listEligibleTripStudents(req.user, req.params.id);
+  return sendSuccess(res, students);
+});
+
+export const addStudent = asyncHandler(async (req, res) => {
+  const data = await tripService.addTripStudent(req.user, req.params.id, req.body.studentId);
+  return sendSuccess(res, data);
+});
+
+export const removeStudent = asyncHandler(async (req, res) => {
+  const data = await tripService.removeTripStudent(req.user, req.params.id, req.params.studentId);
+  return sendSuccess(res, data);
+});
+
 export const start = asyncHandler(async (req, res) => {
   const data = await tripService.startTrip(req.user, req.params.id);
   return sendSuccess(res, data);

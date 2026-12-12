@@ -10,6 +10,7 @@ import {
   delayTripSchema,
   tripLocationSchema,
   tripListQuerySchema,
+  tripStudentSchema,
   updateCheckinSchema
 } from '../validators/trip.validator.js';
 
@@ -28,6 +29,24 @@ router.post(
   requireRoles('manager', 'admin'),
   validate({ body: createTripSchema }),
   tripController.create
+);
+router.get(
+  '/:id/eligible-students',
+  requireRoles('driver', 'manager', 'admin'),
+  validate({ params: idParamSchema }),
+  tripController.eligibleStudents
+);
+router.post(
+  '/:id/students',
+  requireRoles('driver', 'manager', 'admin'),
+  validate({ params: idParamSchema, body: tripStudentSchema }),
+  tripController.addStudent
+);
+router.delete(
+  '/:id/students/:studentId',
+  requireRoles('driver', 'manager', 'admin'),
+  validate({ params: checkinParamsSchema }),
+  tripController.removeStudent
 );
 router.get('/:id', validate({ params: idParamSchema }), tripController.getOne);
 router.post(

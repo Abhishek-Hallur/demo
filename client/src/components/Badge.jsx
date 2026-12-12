@@ -13,6 +13,7 @@ const STATUS_MAP = {
   investigating: { tone: 'amber', dot: 'amber', label: 'Investigating' },
   resolved: { tone: 'green', label: 'Resolved' },
   picked_up: { tone: 'green', label: 'Picked up' },
+  checked_in: { tone: 'amber', label: 'Checked in' },
   dropped_off: { tone: 'tint', label: 'Dropped off' },
   pending: { tone: 'soft', dot: 'muted', label: 'Pending' },
   approved: { tone: 'green', dot: 'green', label: 'Approved' },

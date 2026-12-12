@@ -170,7 +170,7 @@ export async function getTripById(user, tripId) {
     .populate('busId', 'busNumber plateNumber capacity status currentLocation')
     .populate('routeId')
     .populate('driverId', 'name email phone')
-    .populate('studentCheckins.studentId', 'fullName studentCode grade parentId linkedAccountIds')
+    .populate('studentCheckins.studentId', 'fullName studentCode grade parentId linkedAccountIds pickupStopId dropoffStopId pickupLocation dropoffLocation')
     .lean();
 
   if (!trip) {
@@ -197,6 +197,67 @@ export async function getTripById(user, tripId) {
 
   const stopEtas = computeStopEtas(trip.routeId, trip);
   return { trip, stopEtas };
+}
+
+async function getTripForRosterEdit(user, tripId) {
+  const trip = await Trip.findById(tripId);
+  if (!trip) throw new ApiError(404, 'NOT_FOUND', 'Trip not found');
+  await assertTripDriverOrManager(user, trip);
+  if (trip.status !== 'scheduled') {
+    throw new ApiError(409, 'ROSTER_LOCKED', 'The trip list can only be changed before the route starts');
+  }
+  return trip;
+}
+
+export async function listEligibleTripStudents(user, tripId) {
+  const trip = await getTripForRosterEdit(user, tripId);
+  const [route, students] = await Promise.all([
+    Route.findById(trip.routeId).lean(),
+    Student.find({ routeId: trip.routeId, isActive: true }).sort({ fullName: 1 }).lean()
+  ]);
+  if (!route) throw new ApiError(404, 'NOT_FOUND', 'Route not found');
+  const currentIds = new Set((trip.studentCheckins || []).map((entry) => String(entry.studentId)));
+  return students
+    .filter((student) => !currentIds.has(String(student._id)))
+    .map((student) => {
+      const stopId = route.direction === 'morning_pickup'
+        ? student.pickupStopId || student.dropoffStopId
+        : student.dropoffStopId || student.pickupStopId;
+      const stop = route.stops.find((item) => String(item._id) === String(stopId));
+      return {
+        _id: student._id,
+        fullName: student.fullName,
+        studentCode: student.studentCode,
+        grade: student.grade,
+        pickupPoint: student.pickupLocation || (stop ? { name: stop.name, address: stop.address, lat: stop.lat, lng: stop.lng } : null)
+      };
+    });
+}
+
+export async function addTripStudent(user, tripId, studentId) {
+  const trip = await getTripForRosterEdit(user, tripId);
+  const student = await Student.findOne({ _id: studentId, routeId: trip.routeId, isActive: true }).lean();
+  if (!student) throw new ApiError(404, 'STUDENT_NOT_ON_ROUTE', 'Choose an active student assigned to this trip route');
+  if ((trip.studentCheckins || []).some((entry) => String(entry.studentId) === String(studentId))) {
+    throw new ApiError(409, 'STUDENT_ALREADY_ON_TRIP', 'This student is already on the trip list');
+  }
+
+  const route = await Route.findById(trip.routeId).lean();
+  const stopId = route?.direction === 'morning_pickup'
+    ? student.pickupStopId || student.dropoffStopId
+    : student.dropoffStopId || student.pickupStopId;
+  trip.studentCheckins.push({ studentId, stopId: stopId || null, status: 'pending', updatedAt: new Date() });
+  await trip.save();
+  return getTripById(user, trip._id);
+}
+
+export async function removeTripStudent(user, tripId, studentId) {
+  const trip = await getTripForRosterEdit(user, tripId);
+  const exists = (trip.studentCheckins || []).some((entry) => String(entry.studentId) === String(studentId));
+  if (!exists) throw new ApiError(404, 'NOT_FOUND', 'Student is not on this trip list');
+  trip.studentCheckins = trip.studentCheckins.filter((entry) => String(entry.studentId) !== String(studentId));
+  await trip.save();
+  return getTripById(user, trip._id);
 }
 
 export async function startTrip(user, tripId) {
@@ -357,26 +418,19 @@ export async function updateStudentCheckin(user, tripId, studentId, { status }) 
     (c) => String(c.studentId) === String(studentId)
   );
 
-  if (idx >= 0) {
-    trip.studentCheckins[idx].status = status;
-    trip.studentCheckins[idx].updatedAt = new Date();
-    trip.studentCheckins[idx].updatedBy = user._id;
-  } else {
-    trip.studentCheckins.push({
-      studentId,
-      status,
-      updatedAt: new Date(),
-      updatedBy: user._id
-    });
-  }
+  if (idx < 0) throw new ApiError(403, 'STUDENT_NOT_ON_TRIP', 'This student is not on the trip manifest');
+  trip.studentCheckins[idx].status = status;
+  trip.studentCheckins[idx].updatedAt = new Date();
+  trip.studentCheckins[idx].updatedBy = user._id;
 
   await trip.save();
 
-  if (status === 'picked_up' || status === 'dropped_off') {
+  if (status === 'checked_in' || status === 'picked_up' || status === 'dropped_off') {
+    const statusLabel = status === 'checked_in' ? 'checked in at the pickup point' : status.replace('_', ' ');
     await createNotificationsForUsers(studentAccountRecipients([student]), {
-      type: status === 'picked_up' ? 'student_pickup' : 'student_dropoff',
-      title: `${student.fullName} ${status === 'picked_up' ? 'boarded bus' : 'dropped off'}`,
-      message: `${student.fullName} was marked as ${status.replace('_', ' ')} at ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}.`,
+      type: status === 'checked_in' ? 'student_checked_in' : status === 'picked_up' ? 'student_pickup' : 'student_dropoff',
+      title: `${student.fullName} ${status === 'checked_in' ? 'checked in' : status === 'picked_up' ? 'boarded bus' : 'dropped off'}`,
+      message: `${student.fullName} was ${statusLabel} at ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}.`,
       relatedTripId: trip._id,
       relatedBusId: trip.busId
     });
