@@ -1,4 +1,5 @@
 import { Route } from '../models/Route.js';
+import { Bus } from '../models/Bus.js';
 import { Student } from '../models/Student.js';
 import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
@@ -23,6 +24,10 @@ export async function listRoutes(user, query) {
       .lean();
     const routeIds = students.map((s) => s.routeId).filter(Boolean);
     filter._id = { $in: routeIds };
+  }
+  if (user.role === 'driver') {
+    const buses = await Bus.find({ driverId: user._id }).select('assignedRouteId').lean();
+    filter._id = { $in: buses.map((bus) => bus.assignedRouteId).filter(Boolean) };
   }
 
   if (query.direction) filter.direction = query.direction;
@@ -58,6 +63,10 @@ export async function getRouteById(user, id) {
     if (!assigned) {
       throw new ApiError(403, 'FORBIDDEN', 'You can only view routes assigned to your child');
     }
+  }
+  if (user.role === 'driver') {
+    const assigned = await Bus.exists({ driverId: user._id, assignedRouteId: id });
+    if (!assigned) throw new ApiError(403, 'FORBIDDEN', 'You can only view the route assigned to your bus');
   }
 
   return route;

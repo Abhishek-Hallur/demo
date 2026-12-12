@@ -8,9 +8,9 @@ import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
 async function validateBusAssignments({ driverId, assignedRouteId }) {
   if (driverId) {
     const driver = await User.findById(driverId).select('_id role isActive').lean();
-    if (!driver || driver.role !== 'driver') {
-      throw new ApiError(400, 'INVALID_DRIVER', 'Assigned user must have the driver role', {
-        driverId: ['Select a valid driver account']
+    if (!driver || driver.role !== 'driver' || !driver.isActive) {
+      throw new ApiError(400, 'INVALID_DRIVER', 'Assigned user must be an active driver', {
+        driverId: ['Select an active driver account']
       });
     }
   }
@@ -35,6 +35,7 @@ export async function listBuses(user, query) {
     const routeIds = students.map((s) => s.routeId).filter(Boolean);
     filter.assignedRouteId = { $in: routeIds };
   }
+  if (user.role === 'driver') filter.driverId = user._id;
 
   if (query.status) {
     filter.status = query.status;
@@ -72,7 +73,7 @@ export async function listBuses(user, query) {
   };
 }
 
-export async function getBusById(id) {
+export async function getBusById(id, user) {
   const bus = await Bus.findById(id)
     .populate('driverId', 'name email phone driverMeta')
     .populate('assignedRouteId', 'name code direction stops estimatedDurationMinutes')
@@ -80,6 +81,9 @@ export async function getBusById(id) {
 
   if (!bus) {
     throw new ApiError(404, 'NOT_FOUND', 'Bus not found');
+  }
+  if (user?.role === 'driver' && String(bus.driverId?._id || bus.driverId) !== String(user._id)) {
+    throw new ApiError(403, 'FORBIDDEN', 'You can only view the bus assigned to you');
   }
   return bus;
 }

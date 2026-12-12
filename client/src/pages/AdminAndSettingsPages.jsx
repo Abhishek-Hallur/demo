@@ -401,6 +401,11 @@ export function AdminUsersPage() {
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
               />
+              {form.role === 'driver' ? (
+                <p style={{ margin: '-6px 0 4px', color: 'var(--text-secondary)', fontSize: 'var(--text-caption)' }}>
+                  Give this sign-in password to the driver privately. They can change it later in Profile.
+                </p>
+              ) : null}
             </>
           ) : null}
           <div className="grid-2">

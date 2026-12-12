@@ -25,7 +25,7 @@ router.get(
 );
 router.post(
   '/',
-  requireRoles('driver', 'manager', 'admin'),
+  requireRoles('manager', 'admin'),
   validate({ body: createTripSchema }),
   tripController.create
 );

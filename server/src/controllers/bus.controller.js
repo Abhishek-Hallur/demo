@@ -8,7 +8,7 @@ export const list = asyncHandler(async (req, res) => {
 });
 
 export const getOne = asyncHandler(async (req, res) => {
-  const bus = await busService.getBusById(req.params.id);
+  const bus = await busService.getBusById(req.params.id, req.user);
   return sendSuccess(res, bus);
 });
 

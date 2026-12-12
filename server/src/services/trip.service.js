@@ -110,6 +110,9 @@ export async function listTrips(user, query) {
 }
 
 export async function createTrip(user, { busId, routeId, driverId, scheduledStartAt }) {
+  if (user.role === 'driver') {
+    throw new ApiError(403, 'FORBIDDEN', 'Ask your school transport office to schedule your trip');
+  }
   const [bus, route] = await Promise.all([
     Bus.findById(busId).lean(),
     Route.findById(routeId).lean()
@@ -203,8 +206,8 @@ export async function startTrip(user, tripId) {
   }
   await assertTripDriverOrManager(user, trip);
 
-  if (trip.status === 'completed' || trip.status === 'cancelled') {
-    throw new ApiError(400, 'INVALID_TRANSITION', 'Completed or cancelled trips cannot be started');
+  if (trip.status !== 'scheduled') {
+    throw new ApiError(400, 'INVALID_TRANSITION', 'Only a scheduled trip can be started');
   }
 
   const route = await Route.findById(trip.routeId).lean();
@@ -243,8 +246,8 @@ export async function completeTrip(user, tripId) {
   }
   await assertTripDriverOrManager(user, trip);
 
-  if (trip.status === 'completed') {
-    throw new ApiError(400, 'ALREADY_COMPLETED', 'Trip is already completed');
+  if (!['in_progress', 'delayed'].includes(trip.status)) {
+    throw new ApiError(400, 'INVALID_TRANSITION', 'Start the trip before marking it complete');
   }
 
   trip.status = 'completed';
@@ -300,8 +303,8 @@ export async function delayTrip(user, tripId, { delayMinutes, delayReason }) {
   }
   await assertTripDriverOrManager(user, trip);
 
-  if (trip.status === 'completed' || trip.status === 'cancelled') {
-    throw new ApiError(400, 'INVALID_TRANSITION', 'Cannot flag delay on a finished trip');
+  if (!['in_progress', 'delayed'].includes(trip.status)) {
+    throw new ApiError(400, 'INVALID_TRANSITION', 'Start the trip before flagging a delay');
   }
 
   trip.status = 'delayed';
@@ -338,9 +341,16 @@ export async function updateStudentCheckin(user, tripId, studentId, { status }) 
   }
   await assertTripDriverOrManager(user, trip);
 
-  const student = await Student.findById(studentId).select('fullName parentId linkedAccountIds').lean();
-  if (!student) {
+  if (!['in_progress', 'delayed'].includes(trip.status)) {
+    throw new ApiError(400, 'TRIP_NOT_ACTIVE', 'Start the trip before updating boarding status');
+  }
+
+  const student = await Student.findById(studentId).select('fullName parentId linkedAccountIds routeId isActive').lean();
+  if (!student || !student.isActive) {
     throw new ApiError(404, 'NOT_FOUND', 'Student not found');
+  }
+  if (String(student.routeId) !== String(trip.routeId)) {
+    throw new ApiError(403, 'STUDENT_NOT_ON_ROUTE', 'This student is not on the trip manifest');
   }
 
   const idx = trip.studentCheckins.findIndex(

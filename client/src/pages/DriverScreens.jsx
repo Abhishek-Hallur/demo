@@ -179,7 +179,7 @@ export function DriverNavigationScreen() {
       {!bus && !activeTrip ? (
         <EmptyState
           title="No route assigned"
-          description="Ask a school admin to assign a bus and route to your driver account."
+          description="Ask your school transport office to assign your bus, route, and trip. You do not need a student ID."
         />
       ) : (
         <>

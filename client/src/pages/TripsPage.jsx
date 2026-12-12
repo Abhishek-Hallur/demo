@@ -103,7 +103,7 @@ export function TripsPage() {
             Start trips, monitor stop progress, flag delays, and record student boarding.
           </p>
         </div>
-        {['driver', 'manager', 'admin'].includes(user?.role) ? (
+        {['manager', 'admin'].includes(user?.role) ? (
           <Button
             onClick={() => {
               setFormError('');

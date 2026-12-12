@@ -185,7 +185,7 @@ export function LoginPage() {
         Continue with Google
       </Button>
       <p className="auth-form-subtitle" style={{ marginTop: 10, fontSize: 'var(--text-caption)' }}>
-        School admins use their approved email. Parents and students use the ID given by their school when creating an account.
+        School admins use their approved email. Drivers use the sign-in details given by their school. Parents and students need the ID issued by their school to create an account.
       </p>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, fontSize: 'var(--text-label)' }}>

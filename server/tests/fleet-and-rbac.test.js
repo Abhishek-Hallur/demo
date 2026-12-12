@@ -17,6 +17,7 @@ vi.mock('../src/middleware/firebaseIdentity.js', () => ({
 import { app } from '../src/app.js';
 import { runSeed } from '../src/scripts/seed.js';
 import { Bus } from '../src/models/Bus.js';
+import { Student } from '../src/models/Student.js';
 
 async function loginAs(email) {
   const res = await loginWithFirebase(request, app, email);
@@ -80,6 +81,19 @@ describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
     expect(tripsRes.status).toBe(200);
     const marcusTrip = tripsRes.body.data[0];
 
+    const marcusBuses = await request(app)
+      .get('/api/v1/buses')
+      .set('Authorization', `Bearer ${marcus.token}`);
+    expect(marcusBuses.status).toBe(200);
+    expect(marcusBuses.body.data).toHaveLength(1);
+    expect(String(marcusBuses.body.data[0]._id)).toBe(String(marcusTrip.busId._id || marcusTrip.busId));
+
+    const cannotSchedule = await request(app)
+      .post('/api/v1/trips')
+      .set('Authorization', `Bearer ${marcus.token}`)
+      .send({ busId: marcusTrip.busId._id || marcusTrip.busId, routeId: marcusTrip.routeId._id || marcusTrip.routeId });
+    expect(cannotSchedule.status).toBe(403);
+
     // Elena cannot send location for Marcus's bus
     const wrongDriver = await request(app)
       .patch(`/api/v1/trips/${marcusTrip._id}/location`)
@@ -111,6 +125,17 @@ describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
       .set('Authorization', `Bearer ${marcus.token}`)
       .send({ status: 'picked_up' });
     expect(checkinRes.status).toBe(200);
+
+    const manifestIds = marcusTrip.studentCheckins.map((entry) => String(entry.studentId?._id || entry.studentId));
+    const studentOffRoute = await Student.findOne({ _id: { $nin: manifestIds }, isActive: true }).lean();
+    if (studentOffRoute) {
+      const offRouteCheckin = await request(app)
+        .patch(`/api/v1/trips/${marcusTrip._id}/checkins/${studentOffRoute._id}`)
+        .set('Authorization', `Bearer ${marcus.token}`)
+        .send({ status: 'picked_up' });
+      expect(offRouteCheckin.status).toBe(403);
+      expect(offRouteCheckin.body.error.code).toBe('STUDENT_NOT_ON_ROUTE');
+    }
 
     // Claire receives notification for pickup
     const notifRes = await request(app)

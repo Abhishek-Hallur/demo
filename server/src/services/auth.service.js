@@ -107,7 +107,7 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
 export async function getUserByFirebaseIdentity({ uid, email, emailVerified, signInProvider, name }) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   let user = await User.findOne({ firebaseUid: uid }).lean();
-  if (!user && emailVerified && signInProvider === 'google.com' && email) {
+  if (!user && emailVerified && email) {
     user = await User.findOneAndUpdate(
       { email: normalizedEmail, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }] },
       { $set: { firebaseUid: uid }, $unset: { passwordHash: 1 } },
