@@ -85,15 +85,24 @@ export async function updateAccountApproval(id, status, reviewerId) {
   }
   if (applicant.approvalStatus === status) return applicant;
 
-  const student = await Student.findById(applicant.registrationStudentId).select('_id studentCode').lean();
+  const student = await Student.findById(applicant.registrationStudentId).select('_id studentCode parentId').lean();
   if (status === 'approved' && (!student || student.studentCode !== applicant.registrationStudentCode)) {
     throw new ApiError(409, 'ROSTER_RECORD_CHANGED', 'The linked school roster record is missing or has changed. Verify the student ID before approving.');
   }
 
   if (status === 'approved') {
+    if (applicant.role === 'parent' && !student.parentId) {
+      await Student.updateOne(
+        { _id: student._id, parentId: null },
+        { $set: { parentId: applicant._id } }
+      );
+    }
     await Student.updateOne({ _id: student._id }, { $addToSet: { linkedAccountIds: applicant._id } });
   } else if (applicant.approvalStatus === 'approved' && student) {
     await Student.updateOne({ _id: student._id }, { $pull: { linkedAccountIds: applicant._id } });
+    if (applicant.role === 'parent' && String(student.parentId || '') === String(applicant._id)) {
+      await Student.updateOne({ _id: student._id, parentId: applicant._id }, { $set: { parentId: null } });
+    }
   }
 
   const updated = await User.findByIdAndUpdate(

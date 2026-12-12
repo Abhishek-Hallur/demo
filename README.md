@@ -22,6 +22,8 @@ Google login uses Firebase Auth, while SafeRoad's API continues to check user ro
 
 SafeRoad helps a school share school bus updates with families. Parents can see the bus, route, stop time, and pickup or drop-off messages. School staff manage buses, routes, students, and new account requests.
 
+See [USER_GUIDE.md](./USER_GUIDE.md) for printable steps for drivers, school staff, and parents/guardians, including help for student enrollment errors.
+
 ## What you can do
 
 - **Parents:** See bus location and route updates for students linked to your account.

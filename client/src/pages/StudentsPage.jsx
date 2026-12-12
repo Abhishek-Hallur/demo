@@ -453,13 +453,12 @@ export function StudentsPage() {
               onChange={(e) => setForm({ ...form, grade: e.target.value })}
             />
             <Select
-              label="Parent Account"
-              required
+              label="Parent Account (optional)"
               error={fieldErrors.parentId}
               value={form.parentId}
               onChange={(e) => setForm({ ...form, parentId: e.target.value })}
             >
-              <option value="">Select parent...</option>
+              <option value="">No parent linked yet</option>
               {(parentsQuery.data || []).map((p) => (
                 <option key={p._id} value={p._id}>
                   {p.name} ({p.email})
@@ -467,6 +466,11 @@ export function StudentsPage() {
               ))}
             </Select>
           </div>
+          {!editing ? (
+            <p style={{ margin: '-10px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>
+              If the parent has not registered yet, leave this blank. They can request an account using this student ID and the mobile number saved by the school.
+            </p>
+          ) : null}
           <Select
             label="Assigned Route"
             value={form.routeId}

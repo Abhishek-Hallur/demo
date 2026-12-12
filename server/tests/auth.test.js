@@ -17,6 +17,7 @@ vi.mock('../src/middleware/firebaseIdentity.js', () => ({
 }));
 import { app } from '../src/app.js';
 import { runSeed } from '../src/scripts/seed.js';
+import { Student } from '../src/models/Student.js';
 
 describe('Health & Auth API', () => {
   it('returns 200 on /api/v1/health when connected', async () => {
@@ -99,6 +100,53 @@ describe('Health & Auth API', () => {
     });
     expect(noConsent.status).toBe(400);
     expect(noConsent.body.error.fields.consent).toBeDefined();
+  });
+
+  it('lets staff enroll a student before a parent account exists, then links the approved parent request', async () => {
+    await runSeed({ silent: true });
+    const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
+    const enrolled = await request(app)
+      .post('/api/v1/students')
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
+      .send({
+        fullName: 'Nisha Desai',
+        studentCode: 'STU-9090',
+        grade: 'Grade 5',
+        emergencyContact: { name: 'Kavita Desai', phone: '9876543432', relation: 'Parent' }
+      });
+
+    expect(enrolled.status, JSON.stringify(enrolled.body)).toBe(201);
+    expect(enrolled.body.data.parentId).toBeNull();
+
+    const signup = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Authorization', `Bearer ${firebaseTestToken('kavita@example.com')}`)
+      .send({
+        name: 'Kavita Desai',
+        email: 'kavita@example.com',
+        phone: '+91 98765 43432',
+        applicantType: 'school_parent',
+        studentCode: 'STU-9090',
+        relationshipToStudent: 'Mother',
+        consent: true
+      });
+    expect(signup.status, JSON.stringify(signup.body)).toBe(201);
+    expect(signup.body.data.user.approvalStatus).toBe('pending');
+
+    const approved = await request(app)
+      .patch(`/api/v1/users/${signup.body.data.user._id}/approval`)
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
+      .send({ status: 'approved' });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+
+    const savedStudent = await Student.findOne({ studentCode: 'STU-9090' }).lean();
+    expect(String(savedStudent.parentId)).toBe(String(signup.body.data.user._id));
+
+    const overview = await request(app)
+      .get('/api/v1/parent/overview')
+      .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
+    expect(overview.status).toBe(200);
+    expect(overview.body.data.children.map((entry) => entry.student.fullName)).toContain('Nisha Desai');
   });
 
   it('keeps rejected and suspended accounts on the status-only path and records a status notification', async () => {
