@@ -27,15 +27,8 @@ const registerSchema = z.object({
   studentCode: z.string().trim().min(2, 'Enter the student ID given by the school').max(24),
   relationshipToStudent: z.string().trim().optional(),
   consent: z.literal(true, { errorMap: () => ({ message: 'Consent is required to continue' }) }),
-  authProvider: z.enum(['password', 'google']).default('password'),
-  password: z.string().optional()
+  authProvider: z.literal('google')
 }).superRefine((data, ctx) => {
-  if (data.authProvider !== 'google') {
-    if ((data.password || '').length < 8) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Minimum 8 characters' });
-    else if (!/[A-Z]/.test(data.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Include at least one uppercase letter' });
-    else if (!/[a-z]/.test(data.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Include at least one lowercase letter' });
-    else if (!/[0-9]/.test(data.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Include at least one number' });
-  }
   if (data.applicantType === 'school_parent' && (data.relationshipToStudent || '').trim().length < 2) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['relationshipToStudent'], message: 'Enter your relationship to the student' });
   }
@@ -219,10 +212,9 @@ export function RegisterPage() {
       studentCode: '',
       phone: '',
       consent: false,
-      authProvider: firebaseAuth?.currentUser?.providerData.some((item) => item.providerId === 'google.com') ? 'google' : 'password',
+      authProvider: 'google',
       email: firebaseAuth?.currentUser?.email || '',
       name: firebaseAuth?.currentUser?.displayName || '',
-      password: ''
     }
   });
 
@@ -271,17 +263,14 @@ export function RegisterPage() {
       {googleNotice ? <SuccessBanner message={googleNotice} /> : null}
 
       {!googleAccount ? (
-        <>
-          <Button type="button" variant="secondary" size="lg" loading={googleLoading} onClick={onGoogleContinue} style={{ width: '100%', marginBottom: 14 }}>
+        <div>
+          <Button type="button" variant="secondary" size="lg" loading={googleLoading} onClick={onGoogleContinue} style={{ width: '100%', marginBottom: 12 }}>
             <span aria-hidden="true" style={{ fontWeight: 700, fontSize: 18, marginRight: 10, color: '#4285F4' }}>G</span>
             Continue with Google
           </Button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 14px', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>
-            <span aria-hidden="true" style={{ height: 1, flex: 1, background: 'var(--border-subtle)' }} /><span>or use email</span><span aria-hidden="true" style={{ height: 1, flex: 1, background: 'var(--border-subtle)' }} />
-          </div>
-        </>
-      ) : null}
-      <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p className="auth-form-subtitle" style={{ fontSize: 'var(--text-caption)' }}>After Google sign-in, enter the student ID and mobile number saved by the school.</p>
+        </div>
+      ) : <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Input label="Your full name" error={errors.name?.message} {...register('name')} />
         <Input label="Email" type="email" disabled={googleAccount} error={errors.email?.message} {...register('email')} />
         <input type="hidden" {...register('applicantType')} value="school_parent" />
@@ -289,12 +278,7 @@ export function RegisterPage() {
         <Input label="Relationship to student" placeholder="Parent, guardian, etc." error={errors.relationshipToStudent?.message} {...register('relationshipToStudent')} />
         <Input label="Mobile number saved by the school" type="tel" inputMode="tel" placeholder="98765 43210" error={errors.phone?.message} {...register('phone')} />
         <p style={{ margin: '-6px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>Enter the same 10-digit mobile number you gave the school (+91).</p>
-        {!googleAccount ? <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <Input label="Password" type="password" error={errors.password?.message} {...register('password')} />
-          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-muted)', lineHeight: 1.35 }}>
-            Use 8 or more characters. Include one capital letter and one number.
-          </span>
-        </div> : <input type="hidden" {...register('authProvider')} />}
+        <input type="hidden" {...register('authProvider')} />
         <div>
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, color: 'var(--text-secondary)', fontSize: 'var(--text-label)', lineHeight: 1.45 }}>
             <input type="checkbox" style={{ marginTop: 3 }} aria-describedby={errors.consent ? 'consent-error' : undefined} {...register('consent')} />
@@ -308,7 +292,7 @@ export function RegisterPage() {
         <div style={{ textAlign: 'center', fontSize: 'var(--text-label)' }}>
           <Link to="/login" className="inline-action-link">Back to sign in</Link>
         </div>
-      </form>
+      </form>}
     </MinimalAuthShell>
   );
 }
