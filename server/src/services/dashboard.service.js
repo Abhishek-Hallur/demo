@@ -7,10 +7,18 @@ import { Route } from '../models/Route.js';
 export const BUS_GPS_IDLE_TIMEOUT_MS = 120_000;
 
 async function expireIdleBuses() {
-  await Bus.updateMany(
-    { status: 'active', $or: [{ 'currentLocation.updatedAt': { $lte: new Date(Date.now() - BUS_GPS_IDLE_TIMEOUT_MS) } }, { currentLocation: null }] },
-    { $set: { status: 'inactive' } }
-  );
+  const cutoff = Date.now() - BUS_GPS_IDLE_TIMEOUT_MS;
+  const activeBuses = await Bus.find({ status: 'active' }).select('_id currentLocation').lean();
+  const staleBuses = activeBuses.filter((bus) => {
+    const updatedAt = bus.currentLocation?.updatedAt
+      ? new Date(bus.currentLocation.updatedAt).getTime()
+      : 0;
+    return !updatedAt || updatedAt <= cutoff;
+  });
+
+  await Promise.all(staleBuses.map((bus) =>
+    Bus.findByIdAndUpdate(bus._id, { $set: { status: 'inactive' } })
+  ));
 }
 
 function telemetryStatus(bus, now = Date.now()) {
