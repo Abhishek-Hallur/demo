@@ -16,5 +16,22 @@ export default defineConfig({
       '/api': 'http://localhost:5000',
       '/uploads': 'http://localhost:5000'
     }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('/node_modules/')) return undefined;
+          if (id.includes('/node_modules/firebase/')) return 'firebase';
+          if (id.includes('/node_modules/@tanstack/')) return 'query';
+          if (id.includes('/node_modules/framer-motion/')) return 'motion';
+          if (id.includes('/node_modules/leaflet/')) return 'maps';
+          if (/\/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) {
+            return 'framework';
+          }
+          return undefined;
+        }
+      }
+    }
   }
 });
