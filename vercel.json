@@ -19,9 +19,40 @@
       }
     },
     {
-      "source": "/(.*)",
+      "source": "/assets/(.*)",
       "destination": {
         "service": "client"
+      }
+    },
+    {
+      "source": "/images/(.*)",
+      "destination": {
+        "service": "client"
+      }
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "destination": {
+        "service": "client"
+      }
+    },
+    {
+      "source": "/sw.js",
+      "destination": {
+        "service": "client"
+      }
+    },
+    {
+      "source": "/bus-icon.svg",
+      "destination": {
+        "service": "client"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "client",
+        "path": "/index.html"
       }
     }
   ]
