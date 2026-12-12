@@ -7,6 +7,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
 import { createNotificationsForUsers } from './notification.service.js';
 import { queryTrips } from './trip-query.service.js';
+import { listActiveStudentsForAccount, listActiveStudentsForRoute } from './student-access.service.js';
 
 function studentAccountRecipients(students) {
   return students.flatMap((student) => [student.parentId, ...(student.linkedAccountIds || [])]);
@@ -138,9 +139,7 @@ export async function createTrip(user, { busId, routeId, driverId, scheduledStar
     });
   }
 
-  const studentsOnRoute = await Student.find({ routeId, isActive: true })
-    .select('_id pickupStopId dropoffStopId')
-    .lean();
+  const studentsOnRoute = await listActiveStudentsForRoute(routeId, { select: '_id pickupStopId dropoffStopId' });
 
   const studentCheckins = studentsOnRoute.map((s) => ({
     studentId: s._id,
@@ -182,11 +181,8 @@ export async function getTripById(user, tripId) {
   }
 
   if (['parent', 'student'].includes(user.role)) {
-    const hasChild = await Student.exists({
-      $or: [{ parentId: user._id }, { linkedAccountIds: user._id }],
-      routeId: trip.routeId?._id || trip.routeId,
-      isActive: true
-    });
+    const hasChild = (await listActiveStudentsForAccount(user._id, { select: 'routeId' }))
+      .some((student) => String(student.routeId) === String(trip.routeId?._id || trip.routeId));
     if (!hasChild) {
       throw new ApiError(403, 'FORBIDDEN', 'You can only view trips for your assigned child');
     }
@@ -213,11 +209,11 @@ export async function listEligibleTripStudents(user, tripId) {
   const trip = await getTripForRosterEdit(user, tripId);
   const [route, students] = await Promise.all([
     Route.findById(trip.routeId).lean(),
-    Student.find({ routeId: trip.routeId, isActive: true }).sort({ fullName: 1 }).lean()
+    listActiveStudentsForRoute(trip.routeId, { select: 'fullName studentCode grade pickupStopId dropoffStopId pickupLocation' })
   ]);
   if (!route) throw new ApiError(404, 'NOT_FOUND', 'Route not found');
   const currentIds = new Set((trip.studentCheckins || []).map((entry) => String(entry.studentId)));
-  return students
+  return students.sort((a, b) => String(a.fullName || '').localeCompare(String(b.fullName || '')))
     .filter((student) => !currentIds.has(String(student._id)))
     .map((student) => {
       const stopId = route.direction === 'morning_pickup'
@@ -236,7 +232,10 @@ export async function listEligibleTripStudents(user, tripId) {
 
 export async function addTripStudent(user, tripId, studentId) {
   const trip = await getTripForRosterEdit(user, tripId);
-  const student = await Student.findOne({ _id: studentId, routeId: trip.routeId, isActive: true }).lean();
+  const student = await Student.findById(studentId).lean();
+  if (student && (String(student.routeId) !== String(trip.routeId) || student.isActive === false)) {
+    throw new ApiError(404, 'STUDENT_NOT_ON_ROUTE', 'Choose an active student assigned to this trip route');
+  }
   if (!student) throw new ApiError(404, 'STUDENT_NOT_ON_ROUTE', 'Choose an active student assigned to this trip route');
   if ((trip.studentCheckins || []).some((entry) => String(entry.studentId) === String(studentId))) {
     throw new ApiError(409, 'STUDENT_ALREADY_ON_TRIP', 'This student is already on the trip list');
@@ -283,9 +282,7 @@ export async function startTrip(user, tripId) {
 
   await trip.save();
 
-  const students = await Student.find({ routeId: trip.routeId, isActive: true })
-    .select('parentId linkedAccountIds')
-    .lean();
+  const students = await listActiveStudentsForRoute(trip.routeId, { select: 'parentId linkedAccountIds' });
   await createNotificationsForUsers(
     studentAccountRecipients(students),
     {
@@ -374,7 +371,7 @@ export async function delayTrip(user, tripId, { delayMinutes, delayReason }) {
   await trip.save();
 
   const [students, managers, route] = await Promise.all([
-    Student.find({ routeId: trip.routeId, isActive: true }).select('parentId linkedAccountIds').lean(),
+    listActiveStudentsForRoute(trip.routeId, { select: 'parentId linkedAccountIds' }),
     User.find({ role: { $in: ['manager', 'admin'] }, isActive: true })
       .select('_id')
       .lean(),

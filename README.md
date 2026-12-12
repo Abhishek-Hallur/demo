@@ -30,7 +30,7 @@ See [USER_GUIDE.md](./USER_GUIDE.md) for printable steps for drivers, school sta
 - **Drivers:** See your route and student pickup points, record check-in/boarding/drop-off, view live trip counts, and report a problem. Before a scheduled trip starts, drivers may add or remove students from that trip list; school student records remain managed by the school.
 - **School managers:** Manage buses, routes, students, trips, and account requests.
 - **School admins:** Manage staff accounts and school settings.
-- **New accounts:** Enter the student ID and the mobile number saved by the school. School staff must approve the request before bus details are shown.
+- **New parent accounts:** A school can save the parent's Google email on the student record. The parent can request access with that Google email and consent, then school staff approve the link. Or the parent can use the student ID and school-saved mobile number. Bus details stay hidden until approval.
 
 Your school's buses, routes, student records, and accounts are stored in its Firestore database. SafeRoad does not show demo accounts on the sign-in page.
 

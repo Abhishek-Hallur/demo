@@ -18,6 +18,7 @@ vi.mock('../src/middleware/firebaseIdentity.js', () => ({
 import { app } from '../src/app.js';
 import { runSeed } from '../src/scripts/seed.js';
 import { Student } from '../src/models/Student.js';
+import { env } from '../src/config/env.js';
 
 describe('Health & Auth API', () => {
   it('returns 200 on /api/v1/health when connected', async () => {
@@ -147,6 +148,119 @@ describe('Health & Auth API', () => {
       .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
     expect(overview.status).toBe(200);
     expect(overview.body.data.children.map((entry) => entry.student.fullName)).toContain('Nisha Desai');
+  });
+
+  it('lets a pre-listed parent request access with only their verified Google email and links all listed children after approval', async () => {
+    await runSeed({ silent: true });
+    const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
+    const parentEmail = 'parent.google@example.com';
+    const routeList = await request(app).get('/api/v1/routes?limit=50')
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`);
+    expect(routeList.status).toBe(200);
+    const assignedRouteId = routeList.body.data[0]._id;
+    const roster = [
+      { fullName: 'Anaya Kulkarni', studentCode: 'STU-9201' },
+      { fullName: 'Rohan Kulkarni', studentCode: 'STU-9202' }
+    ];
+    for (const entry of roster) {
+      const enrolled = await request(app)
+        .post('/api/v1/students')
+        .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
+        .send({
+          ...entry,
+          grade: 'Grade 4',
+          routeId: assignedRouteId,
+          guardianEmail: parentEmail,
+          emergencyContact: { name: 'Kavita Kulkarni', phone: '9876543432', relation: 'Parent' }
+        });
+      expect(enrolled.status, JSON.stringify(enrolled.body)).toBe(201);
+    }
+
+    const wrongEmail = 'not-listed@example.com';
+    const blocked = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Authorization', `Bearer ${googleFirebaseTestToken(wrongEmail)}`)
+      .send({ name: 'Other Guardian', email: wrongEmail, applicantType: 'school_parent', relationshipToStudent: 'Parent', consent: true });
+    expect(blocked.status).toBe(400);
+    expect(blocked.body.error.code).toBe('PARENT_EMAIL_NOT_ON_ROSTER');
+
+    const signup = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Authorization', `Bearer ${googleFirebaseTestToken(parentEmail)}`)
+      .send({
+        name: 'Kavita Kulkarni',
+        email: parentEmail,
+        phone: '',
+        applicantType: 'school_parent',
+        studentCode: '',
+        relationshipToStudent: 'Mother',
+        consent: true
+      });
+    expect(signup.status, JSON.stringify(signup.body)).toBe(201);
+    expect(signup.body.data.user.approvalStatus).toBe('pending');
+
+    const approved = await request(app)
+      .patch(`/api/v1/users/${signup.body.data.user._id}/approval`)
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
+      .send({ status: 'approved' });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+
+    const savedStudents = await Student.find({ guardianEmail: parentEmail }).lean();
+    expect(savedStudents).toHaveLength(2);
+    expect(savedStudents.every((item) => item.linkedAccountIds.some((id) => String(id) === String(signup.body.data.user._id)))).toBe(true);
+
+    const previousProvider = env.DATABASE_PROVIDER;
+    env.DATABASE_PROVIDER = 'firestore';
+    try {
+      const overview = await request(app)
+        .get('/api/v1/parent/overview')
+        .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
+      expect(overview.status, JSON.stringify(overview.body)).toBe(200);
+      expect(overview.body.data.children.map((entry) => entry.student.fullName).sort()).toEqual(['Anaya Kulkarni', 'Rohan Kulkarni']);
+      const routes = await request(app).get('/api/v1/routes?limit=50')
+        .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
+      expect(routes.status, JSON.stringify(routes.body)).toBe(200);
+      expect(routes.body.data.some((route) => route._id === assignedRouteId)).toBe(true);
+      const buses = await request(app).get('/api/v1/buses?limit=50')
+        .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
+      expect(buses.status, JSON.stringify(buses.body)).toBe(200);
+      expect(buses.body.data.length).toBeGreaterThan(0);
+      const live = await request(app).get('/api/v1/tracking/live')
+        .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
+      expect(live.status, JSON.stringify(live.body)).toBe(200);
+    } finally {
+      env.DATABASE_PROVIDER = previousProvider;
+    }
+  });
+
+  it('loads admin parent and approval lists without Firestore composite sort indexes', async () => {
+    await runSeed({ silent: true });
+    const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
+    const signup = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Authorization', `Bearer ${firebaseTestToken('index-check@example.com')}`)
+      .send({
+        name: 'Index Check Parent', email: 'index-check@example.com', phone: '9876543210',
+        applicantType: 'school_parent', studentCode: 'STU-1001', relationshipToStudent: 'Parent', consent: true
+      });
+    expect(signup.status).toBe(201);
+    const previousProvider = env.DATABASE_PROVIDER;
+    env.DATABASE_PROVIDER = 'firestore';
+    try {
+      const result = await request(app)
+        .get('/api/v1/users?role=parent&limit=50')
+        .set('Authorization', `Bearer ${manager.body.data.accessToken}`);
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+      expect(result.body.data.length).toBeGreaterThan(0);
+      expect(result.body.data.every((user) => user.role === 'parent')).toBe(true);
+      const approvals = await request(app)
+        .get('/api/v1/users/approvals?status=pending')
+        .set('Authorization', `Bearer ${manager.body.data.accessToken}`);
+      expect(approvals.status, JSON.stringify(approvals.body)).toBe(200);
+      expect(approvals.body.data.some((user) => user._id === signup.body.data.user._id)).toBe(true);
+    } finally {
+      env.DATABASE_PROVIDER = previousProvider;
+    }
   });
 
   it('keeps rejected and suspended accounts on the status-only path and records a status notification', async () => {

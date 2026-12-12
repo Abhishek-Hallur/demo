@@ -28,7 +28,9 @@ export const register = asyncHandler(async (req, res) => {
   const result = await authService.registerUser({
     ...req.body,
     email: String(req.firebaseIdentity.email || '').trim().toLowerCase(),
-    firebaseUid: req.firebaseIdentity.uid
+    firebaseUid: req.firebaseIdentity.uid,
+    emailVerified: req.firebaseIdentity.email_verified,
+    signInProvider: req.firebaseIdentity.firebase?.sign_in_provider
   });
   setRefreshCookie(res, result.refreshToken);
   return sendSuccess(res, { user: result.user, accessToken: result.accessToken }, 201);

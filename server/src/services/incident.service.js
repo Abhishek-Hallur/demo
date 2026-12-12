@@ -1,19 +1,17 @@
 import { Bus } from '../models/Bus.js';
 import { Incident } from '../models/Incident.js';
-import { Student } from '../models/Student.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
 import { createNotificationsForUsers } from './notification.service.js';
+import { listActiveStudentsForAccount, listActiveStudentsForRoute } from './student-access.service.js';
 
 export async function listIncidents(user, query) {
   const { page, limit, skip } = parsePagination(query);
   const filter = {};
 
   if (['parent', 'student'].includes(user.role)) {
-    const children = await Student.find({ $or: [{ parentId: user._id }, { linkedAccountIds: user._id }], isActive: true })
-      .select('routeId')
-      .lean();
+    const children = await listActiveStudentsForAccount(user._id, { select: 'routeId' });
     const routeIds = children.map((c) => c.routeId).filter(Boolean);
     const buses = routeIds.length
       ? await Bus.find({ assignedRouteId: { $in: routeIds } }).select('_id').lean()
@@ -77,12 +75,7 @@ export async function createIncident(user, data, file) {
   if (['high', 'critical'].includes(data.severity) && data.busId) {
     const bus = await Bus.findById(data.busId).select('assignedRouteId busNumber').lean();
     if (bus?.assignedRouteId) {
-      const students = await Student.find({
-        routeId: bus.assignedRouteId,
-        isActive: true
-      })
-        .select('parentId linkedAccountIds')
-        .lean();
+      const students = await listActiveStudentsForRoute(bus.assignedRouteId, { select: 'parentId linkedAccountIds' });
       recipientIds.push(...students.flatMap((s) => [s.parentId, ...(s.linkedAccountIds || [])]));
     }
   }

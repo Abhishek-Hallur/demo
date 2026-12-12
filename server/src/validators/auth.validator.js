@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { formatIndianMobile } from '../utils/indianPhone.js';
 
 export const strongPasswordSchema = z
   .string()
@@ -12,9 +11,9 @@ export const strongPasswordSchema = z
 export const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
   email: z.string().trim().email('Please provide a valid email address').toLowerCase(),
-  phone: z.string().trim().max(30).transform(formatIndianMobile).refine(Boolean, 'Enter a valid 10-digit Indian mobile number'),
+  phone: z.string().trim().max(30).optional().default(''),
   applicantType: z.enum(['school_parent', 'college_student']),
-  studentCode: z.string().trim().toUpperCase().min(2).max(24),
+  studentCode: z.string().trim().toUpperCase().max(24).optional().default(''),
   relationshipToStudent: z.string().trim().max(40).optional().default(''),
   consent: z.literal(true, { errorMap: () => ({ message: 'Consent is required to submit this registration' }) })
 }).superRefine((data, ctx) => {

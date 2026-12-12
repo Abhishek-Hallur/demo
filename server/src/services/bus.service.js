@@ -1,9 +1,10 @@
 import { Bus } from '../models/Bus.js';
 import { Route } from '../models/Route.js';
-import { Student } from '../models/Student.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
+import { listActiveStudentsForAccount } from './student-access.service.js';
+import { env } from '../config/env.js';
 
 async function validateBusAssignments({ driverId, assignedRouteId }) {
   if (driverId) {
@@ -27,13 +28,12 @@ async function validateBusAssignments({ driverId, assignedRouteId }) {
 export async function listBuses(user, query) {
   const { page, limit, skip } = parsePagination(query);
   const filter = {};
+  let parentRouteIds = null;
 
   if (['parent', 'student'].includes(user.role)) {
-    const students = await Student.find({ $or: [{ parentId: user._id }, { linkedAccountIds: user._id }], isActive: true })
-      .select('routeId')
-      .lean();
-    const routeIds = students.map((s) => s.routeId).filter(Boolean);
-    filter.assignedRouteId = { $in: routeIds };
+    const students = await listActiveStudentsForAccount(user._id, { select: 'routeId' });
+    parentRouteIds = [...new Set(students.map((s) => s.routeId && String(s.routeId)).filter(Boolean))];
+    filter.assignedRouteId = { $in: parentRouteIds };
   }
   if (user.role === 'driver') filter.driverId = user._id;
 
@@ -56,16 +56,42 @@ export async function listBuses(user, query) {
   };
   const sort = sortMap[query.sort] || { busNumber: 1 };
 
+  const firestoreParentList = env.DATABASE_PROVIDER === 'firestore' && parentRouteIds !== null;
   const [items, total] = await Promise.all([
-    Bus.find(filter)
+    firestoreParentList
+      ? (parentRouteIds.length ? Bus.find({ assignedRouteId: { $in: parentRouteIds } }) : Promise.resolve([]))
+        .then((rows) => rows)
+      : Bus.find(filter)
       .populate('driverId', 'name email phone driverMeta')
       .populate('assignedRouteId', 'name code direction estimatedDurationMinutes')
       .sort(sort)
       .skip(skip)
       .limit(limit)
       .lean(),
-    Bus.countDocuments(filter)
+    firestoreParentList ? Promise.resolve(null) : Bus.countDocuments(filter)
   ]);
+
+  if (firestoreParentList) {
+    const candidates = parentRouteIds.length
+      ? await Promise.all(items.map(async (bus) => ({
+        ...bus,
+        driverId: bus.driverId ? await User.findById(bus.driverId).select('name email phone driverMeta').lean() : null,
+        assignedRouteId: bus.assignedRouteId ? await Route.findById(bus.assignedRouteId).select('name code direction estimatedDurationMinutes').lean() : null
+      })))
+      : [];
+    const needle = query.search ? new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
+    const matched = candidates
+      .filter((bus) => !query.status || bus.status === query.status)
+      .filter((bus) => !needle || needle.test(bus.busNumber || '') || needle.test(bus.plateNumber || ''))
+      .sort((a, b) => {
+        for (const [field, direction] of Object.entries(sort)) {
+          if (a[field] === b[field]) continue;
+          return (a[field] > b[field] ? 1 : -1) * direction;
+        }
+        return 0;
+      });
+    return { items: matched.slice(skip, skip + limit), meta: buildPaginationMeta({ page, limit, total: matched.length }) };
+  }
 
   return {
     items,

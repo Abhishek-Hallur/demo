@@ -38,7 +38,7 @@ export function sanitizeUser(userDoc) {
   return obj;
 }
 
-export async function registerUser({ name, email, firebaseUid, phone, applicantType, studentCode, relationshipToStudent, consent }) {
+export async function registerUser({ name, email, firebaseUid, phone, applicantType, studentCode, relationshipToStudent, consent, emailVerified, signInProvider }) {
   if (!firebaseUid || !email) {
     throw new ApiError(401, 'FIREBASE_IDENTITY_REQUIRED', 'Please sign in before submitting your registration');
   }
@@ -49,12 +49,33 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
     });
   }
 
-  const student = await Student.findOne({ studentCode: String(studentCode).trim().toUpperCase(), isActive: true })
-    .select('_id studentCode emergencyContact parentId')
-    .lean();
-  const submittedMobile = normalizeIndianMobile(phone);
-  const rosterMobile = normalizeIndianMobile(student?.emergencyContact?.phone);
-  if (!student || !submittedMobile || submittedMobile !== rosterMobile) {
+  const googleParent = applicantType === 'school_parent' && emailVerified === true && signInProvider === 'google.com';
+  let student = null;
+  if (googleParent) {
+    const matchingStudents = await Student.find({ guardianEmail: email })
+      .select('_id studentCode emergencyContact parentId isActive')
+      .lean();
+    student = matchingStudents.find((candidate) => candidate.isActive !== false) || null;
+    if (!student) {
+      throw new ApiError(400, 'PARENT_EMAIL_NOT_ON_ROSTER', 'The school has not added this Google email to a student record yet. Ask the school to save this email, then try again.', {
+        email: ['Use the Google email saved by the school']
+      });
+    }
+  } else {
+    student = await Student.findOne({ studentCode: String(studentCode || '').trim().toUpperCase() })
+      .select('_id studentCode emergencyContact parentId isActive')
+      .lean();
+    if (student?.isActive === false) student = null;
+    const submittedMobile = normalizeIndianMobile(phone);
+    const rosterMobile = normalizeIndianMobile(student?.emergencyContact?.phone);
+    if (!student || !submittedMobile || submittedMobile !== rosterMobile) {
+      throw new ApiError(400, 'STUDENT_RECORD_MISMATCH', 'The student ID and mobile number do not match the school record. Check both and try again.', {
+        studentCode: ['Enter the student ID given by the school'],
+        phone: ['Enter the same mobile number you gave the school']
+      });
+    }
+  }
+  if (!student) {
     throw new ApiError(400, 'STUDENT_RECORD_MISMATCH', 'The student ID and mobile number do not match the school record. Check both and try again.', {
       studentCode: ['Enter the student ID given by the school'],
       phone: ['Enter the same mobile number you gave the school']
@@ -69,7 +90,7 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
     email,
     firebaseUid,
     role: applicantType === 'college_student' ? 'student' : 'parent',
-    phone,
+    phone: phone || student.emergencyContact?.phone || '',
     isActive: true,
     approvalStatus: 'pending',
     accountType: applicantType,

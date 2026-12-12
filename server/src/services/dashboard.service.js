@@ -4,6 +4,8 @@ import { Student } from '../models/Student.js';
 import { Trip } from '../models/Trip.js';
 import { Route } from '../models/Route.js';
 import { queryTrips } from './trip-query.service.js';
+import { listActiveStudentsForAccount } from './student-access.service.js';
+import { env } from '../config/env.js';
 
 export const BUS_GPS_IDLE_TIMEOUT_MS = 120_000;
 
@@ -155,9 +157,7 @@ export async function getLiveTrackingData(user) {
   let childrenSummary = null;
 
   if (['parent', 'student'].includes(user.role)) {
-    const children = await Student.find({ $or: [{ parentId: user._id }, { linkedAccountIds: user._id }], isActive: true })
-      .select('fullName grade routeId pickupStopId dropoffStopId linkedAccountIds')
-      .lean();
+    const children = await listActiveStudentsForAccount(user._id, { select: 'fullName grade routeId pickupStopId dropoffStopId linkedAccountIds' });
     const routeIds = children.map((c) => c.routeId).filter(Boolean);
     busFilter = { assignedRouteId: { $in: routeIds } };
     tripFilter = { ...tripFilter, routeId: { $in: routeIds } };
@@ -167,12 +167,14 @@ export async function getLiveTrackingData(user) {
     tripFilter = { ...tripFilter, driverId: user._id };
   }
 
+  const busQuery = Bus.find(busFilter)
+    .populate('driverId', 'name phone')
+    .populate('assignedRouteId');
+  const busesPromise = env.DATABASE_PROVIDER === 'firestore'
+    ? busQuery.lean().then((items) => items.sort((a, b) => String(a.busNumber || '').localeCompare(String(b.busNumber || ''))))
+    : busQuery.sort({ busNumber: 1 }).lean();
   const [buses, tripResult] = await Promise.all([
-    Bus.find(busFilter)
-      .populate('driverId', 'name phone')
-      .populate('assignedRouteId')
-      .sort({ busNumber: 1 })
-      .lean(),
+    busesPromise,
     queryTrips(tripFilter, {
       sort: { updatedAt: -1 },
       populate: [

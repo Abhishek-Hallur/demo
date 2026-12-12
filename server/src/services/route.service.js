@@ -1,8 +1,9 @@
 import { Route } from '../models/Route.js';
 import { Bus } from '../models/Bus.js';
-import { Student } from '../models/Student.js';
 import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
+import { listActiveStudentsForAccount } from './student-access.service.js';
+import { env } from '../config/env.js';
 
 function normalizeStops(stops) {
   if (!Array.isArray(stops)) return stops;
@@ -19,10 +20,8 @@ export async function listRoutes(user, query) {
   const filter = {};
 
   if (['parent', 'student'].includes(user.role)) {
-    const students = await Student.find({ $or: [{ parentId: user._id }, { linkedAccountIds: user._id }], isActive: true })
-      .select('routeId')
-      .lean();
-    const routeIds = students.map((s) => s.routeId).filter(Boolean);
+    const students = await listActiveStudentsForAccount(user._id, { select: 'routeId' });
+    const routeIds = [...new Set(students.map((s) => s.routeId && String(s.routeId)).filter(Boolean))];
     filter._id = { $in: routeIds };
   }
   if (user.role === 'driver') {
@@ -38,8 +37,19 @@ export async function listRoutes(user, query) {
   }
 
   const [items, total] = await Promise.all([
-    Route.find(filter).sort({ code: 1 }).skip(skip).limit(limit).lean(),
-    Route.countDocuments(filter)
+    env.DATABASE_PROVIDER === 'firestore' && ['parent', 'student'].includes(user.role)
+      ? Promise.all((filter._id?.$in || []).map((routeId) => Route.findById(routeId).lean()))
+        .then((routes) => routes.filter(Boolean)
+          .filter((route) => !query.direction || route.direction === query.direction)
+          .filter((route) => query.isActive === undefined || route.isActive === query.isActive)
+          .filter((route) => !query.search || [route.name, route.code, ...(route.stops || []).map((stop) => stop.name)]
+            .some((value) => new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(value || '')))
+          .sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')))
+          .slice(skip, skip + limit))
+      : Route.find(filter).sort({ code: 1 }).skip(skip).limit(limit).lean(),
+    env.DATABASE_PROVIDER === 'firestore' && ['parent', 'student'].includes(user.role)
+      ? Promise.resolve(filter._id?.$in?.length || 0)
+      : Route.countDocuments(filter)
   ]);
 
   return {
@@ -55,11 +65,8 @@ export async function getRouteById(user, id) {
   }
 
   if (['parent', 'student'].includes(user.role)) {
-    const assigned = await Student.exists({
-      $or: [{ parentId: user._id }, { linkedAccountIds: user._id }],
-      routeId: id,
-      isActive: true
-    });
+    const assigned = (await listActiveStudentsForAccount(user._id, { select: 'routeId' }))
+      .some((student) => String(student.routeId) === String(id));
     if (!assigned) {
       throw new ApiError(403, 'FORBIDDEN', 'You can only view routes assigned to your child');
     }

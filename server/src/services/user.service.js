@@ -9,6 +9,7 @@ import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
 import { sanitizeUser } from './auth.service.js';
+import { env } from '../config/env.js';
 
 export async function listUsers(query) {
   const { page, limit, skip } = parsePagination(query);
@@ -22,10 +23,15 @@ export async function listUsers(query) {
     filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
   }
 
-  const [users, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-    User.countDocuments(filter)
-  ]);
+  const usersPromise = env.DATABASE_PROVIDER === 'firestore'
+    // Firestore needs a composite index for role + createdAt. Filter by role on
+    // the server, then sort and page here so the admin picker still works even
+    // before that optional index has finished building.
+    ? User.find(filter).lean().then((items) => items
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+      .slice(skip, skip + limit))
+    : User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean();
+  const [users, total] = await Promise.all([usersPromise, User.countDocuments(filter)]);
 
   // Batch driver bus/trip summaries in 2 queries (no N+1)
   const driverIds = users.filter((u) => u.role === 'driver').map((u) => u._id);
@@ -67,14 +73,20 @@ export async function listUsers(query) {
 }
 
 export async function listAccountApprovals(status = 'pending') {
-  const users = await User.find({
-    role: { $in: ['parent', 'student'] },
-    accountType: { $in: ['school_parent', 'college_student'] },
-    approvalStatus: status
-  })
-    .populate('registrationStudentId', 'fullName studentCode grade emergencyContact')
-    .sort({ createdAt: 1 })
-    .lean();
+  const query = User.find({ role: { $in: ['parent', 'student'] } })
+    .populate('registrationStudentId', 'fullName studentCode grade emergencyContact');
+  const users = env.DATABASE_PROVIDER === 'firestore'
+    ? (await query.lean())
+      .filter((user) => ['school_parent', 'college_student'].includes(user.accountType) && user.approvalStatus === status)
+      .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
+    : await User.find({
+      role: { $in: ['parent', 'student'] },
+      accountType: { $in: ['school_parent', 'college_student'] },
+      approvalStatus: status
+    })
+      .populate('registrationStudentId', 'fullName studentCode grade emergencyContact')
+      .sort({ createdAt: 1 })
+      .lean();
   return users.map(sanitizeUser);
 }
 
@@ -91,17 +103,29 @@ export async function updateAccountApproval(id, status, reviewerId) {
   }
 
   if (status === 'approved') {
-    if (applicant.role === 'parent' && !student.parentId) {
-      await Student.updateOne(
-        { _id: student._id, parentId: null },
-        { $set: { parentId: applicant._id } }
-      );
+    const linkedStudents = applicant.role === 'parent' && applicant.email
+      ? (await Student.find({ guardianEmail: String(applicant.email).toLowerCase() }).select('_id parentId isActive').lean())
+        .filter((candidate) => candidate.isActive !== false)
+      : [];
+    const studentsToLink = new Map([[String(student._id), student]]);
+    for (const linked of linkedStudents) studentsToLink.set(String(linked._id), linked);
+    for (const linkedStudent of studentsToLink.values()) {
+      if (applicant.role === 'parent' && !linkedStudent.parentId) {
+        await Student.updateOne(
+          { _id: linkedStudent._id, parentId: null },
+          { $set: { parentId: applicant._id } }
+        );
+      }
+      await Student.updateOne({ _id: linkedStudent._id }, { $addToSet: { linkedAccountIds: applicant._id } });
     }
-    await Student.updateOne({ _id: student._id }, { $addToSet: { linkedAccountIds: applicant._id } });
   } else if (applicant.approvalStatus === 'approved' && student) {
-    await Student.updateOne({ _id: student._id }, { $pull: { linkedAccountIds: applicant._id } });
-    if (applicant.role === 'parent' && String(student.parentId || '') === String(applicant._id)) {
-      await Student.updateOne({ _id: student._id, parentId: applicant._id }, { $set: { parentId: null } });
+    const linkedStudents = await Student.find({ linkedAccountIds: applicant._id }).select('_id parentId').lean();
+    const studentsToUnlink = new Map([[String(student._id), student], ...linkedStudents.map((item) => [String(item._id), item])]);
+    for (const linkedStudent of studentsToUnlink.values()) {
+      await Student.updateOne({ _id: linkedStudent._id }, { $pull: { linkedAccountIds: applicant._id } });
+      if (applicant.role === 'parent' && String(linkedStudent.parentId || '') === String(applicant._id)) {
+        await Student.updateOne({ _id: linkedStudent._id, parentId: applicant._id }, { $set: { parentId: null } });
+      }
     }
   }
 

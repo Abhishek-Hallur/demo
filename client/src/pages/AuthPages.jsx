@@ -22,14 +22,21 @@ const loginSchema = z.object({
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Enter a valid email address'),
-  phone: z.string().trim().regex(/^(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}$/, 'Enter a 10-digit Indian mobile number'),
+  phone: z.string().trim().regex(/^(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}$/, 'Enter a 10-digit Indian mobile number').or(z.literal('')).optional(),
   applicantType: z.enum(['school_parent', 'college_student']),
-  studentCode: z.string().trim().min(2, 'Enter the school or college-issued ID').max(24),
+  studentCode: z.string().trim().max(24).optional().default(''),
   relationshipToStudent: z.string().trim().optional(),
   consent: z.literal(true, { errorMap: () => ({ message: 'Consent is required to continue' }) }),
   authProvider: z.enum(['password', 'google']).default('password'),
   password: z.string().optional()
 }).superRefine((data, ctx) => {
+  const emailMatchedGoogleParent = data.authProvider === 'google' && data.applicantType === 'school_parent' && !data.studentCode;
+  if (!emailMatchedGoogleParent && !data.studentCode) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['studentCode'], message: 'Enter the school or college-issued ID' });
+  }
+  if (!emailMatchedGoogleParent && !data.phone) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['phone'], message: 'Enter the same mobile number saved by the school' });
+  }
   if (data.authProvider !== 'google') {
     if ((data.password || '').length < 8) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Minimum 8 characters' });
     else if (!/[A-Z]/.test(data.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Include at least one uppercase letter' });
@@ -135,7 +142,7 @@ export function LoginPage() {
       navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
     } catch (err) {
       setServerError(err?.response?.status === 404
-        ? 'This email is not set up for SafeRoad. School staff should use the email approved by the system owner. Parents and students need the ID issued by their school.'
+        ? 'This email is not linked yet. If the school saved it on your child’s record, choose Create an account and continue with Google. Otherwise ask the school to add your email first.'
         : getAuthErrorMessage(err));
       if (err?.code === 'auth/account-exists-with-different-credential' && err.customData?.email) {
         setValue('email', err.customData.email);
@@ -201,6 +208,7 @@ export function RegisterPage() {
   const { register: registerAccount, loginWithGoogle, getAuthErrorMessage } = useAuth();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState('');
+  const [googleNotice, setGoogleNotice] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleAccount, setGoogleAccount] = useState(() => Boolean(firebaseAuth?.currentUser?.providerData.some((item) => item.providerId === 'google.com')));
 
@@ -216,6 +224,8 @@ export function RegisterPage() {
     defaultValues: {
       applicantType: 'school_parent',
       relationshipToStudent: '',
+      studentCode: '',
+      phone: '',
       consent: false,
       authProvider: firebaseAuth?.currentUser?.providerData.some((item) => item.providerId === 'google.com') ? 'google' : 'password',
       email: firebaseAuth?.currentUser?.email || '',
@@ -225,9 +235,11 @@ export function RegisterPage() {
   });
   const applicantType = watch('applicantType');
   const isCollegeStudent = applicantType === 'college_student';
+  const isGoogleParentSignup = googleAccount && applicantType === 'school_parent';
 
   async function onSubmit(values) {
     setServerError('');
+    setGoogleNotice('');
     try {
       const user = await registerAccount(values);
       navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
@@ -239,6 +251,7 @@ export function RegisterPage() {
 
   async function onGoogleContinue() {
     setServerError('');
+    setGoogleNotice('');
     setGoogleLoading(true);
     try {
       const user = await loginWithGoogle();
@@ -250,7 +263,7 @@ export function RegisterPage() {
         setValue('authProvider', 'google');
         setValue('email', firebaseUser.email || '');
         setValue('name', firebaseUser.displayName || '');
-        setServerError('Google is connected. Add the school details below to send your account request.');
+        setGoogleNotice('Google is connected. Confirm your relationship and consent, then send your account request.');
       } else {
         setServerError(getAuthErrorMessage(err));
       }
@@ -260,13 +273,13 @@ export function RegisterPage() {
   }
 
   return (
-    <MinimalAuthShell title={isCollegeStudent ? 'Create a student account' : 'Create a parent account'} subtitle="Enter the student ID and mobile number saved by the school. School staff must approve your account.">
-      {serverError && !googleAccount ? (
+    <MinimalAuthShell title={isCollegeStudent ? 'Create a student account' : 'Create a parent account'} subtitle="Use the Google email saved by the school, or enter the student ID and mobile number saved by the school. Staff must approve your request.">
+      {serverError ? (
         <div style={{ marginBottom: 14 }}>
           <ErrorState title="Could not create account" message={serverError} />
         </div>
       ) : null}
-      {serverError && googleAccount ? <SuccessBanner message={serverError} /> : null}
+      {googleNotice ? <SuccessBanner message={googleNotice} /> : null}
 
       {!googleAccount ? (
         <>
@@ -286,18 +299,26 @@ export function RegisterPage() {
           <option value="school_parent">Parent or guardian</option>
           <option value="college_student">College student</option>
         </Select>
-        <Input
-          label={isCollegeStudent ? 'College student ID or roll number' : 'School student ID or roll number'}
-          placeholder={isCollegeStudent ? 'Enter the ID given by your college' : 'Enter the ID given by your school'}
-          autoCapitalize="characters"
-          error={errors.studentCode?.message}
-          {...register('studentCode')}
-        />
+        {isGoogleParentSignup ? (
+          <div role="status" className="alert alert-info">
+            The school will match this verified Google email with the parent email saved on your child’s record. You will still need school approval.
+          </div>
+        ) : (
+          <Input
+            label={isCollegeStudent ? 'College student ID or roll number' : 'School student ID or roll number'}
+            placeholder={isCollegeStudent ? 'Enter the ID given by your college' : 'Enter the ID given by your school'}
+            autoCapitalize="characters"
+            error={errors.studentCode?.message}
+            {...register('studentCode')}
+          />
+        )}
         {!isCollegeStudent ? (
           <Input label="Relationship to student" placeholder="Parent, guardian, etc." error={errors.relationshipToStudent?.message} {...register('relationshipToStudent')} />
         ) : null}
-        <Input label={isCollegeStudent ? 'Mobile number saved by the college' : 'Mobile number saved by the school'} type="tel" inputMode="tel" placeholder="98765 43210" error={errors.phone?.message} {...register('phone')} />
-        <p style={{ margin: '-6px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>Enter the same 10-digit mobile number you gave the {isCollegeStudent ? 'college' : 'school'} (+91).</p>
+        {!isGoogleParentSignup ? <>
+          <Input label={isCollegeStudent ? 'Mobile number saved by the college' : 'Mobile number saved by the school'} type="tel" inputMode="tel" placeholder="98765 43210" error={errors.phone?.message} {...register('phone')} />
+          <p style={{ margin: '-6px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>Enter the same 10-digit mobile number you gave the {isCollegeStudent ? 'college' : 'school'} (+91).</p>
+        </> : null}
         {!googleAccount ? <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Input label="Password" type="password" error={errors.password?.message} {...register('password')} />
           <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-muted)', lineHeight: 1.35 }}>

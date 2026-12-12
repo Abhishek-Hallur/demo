@@ -40,6 +40,12 @@ const studentSchema = new mongoose.Schema(
       trim: true,
       maxlength: 20
     },
+    guardianEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: ''
+    },
     parentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

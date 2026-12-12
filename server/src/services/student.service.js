@@ -7,6 +7,7 @@ import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
 import { computeStopEtas } from './trip.service.js';
+import { listActiveStudentsForAccount } from './student-access.service.js';
 
 async function validateStudentRefs({ parentId, routeId, pickupStopId, dropoffStopId }) {
   if (parentId) {
@@ -113,10 +114,8 @@ export async function updateParentChild(parentId, studentId, data) {
 }
 
 export async function getParentOverview(parentId) {
-  const children = await Student.find({ $or: [{ parentId }, { linkedAccountIds: parentId }], isActive: true })
-    .populate('routeId')
-    .sort({ fullName: 1 })
-    .lean();
+  const children = (await listActiveStudentsForAccount(parentId, { populate: [{ path: 'routeId' }] }))
+    .sort((a, b) => String(a.fullName || '').localeCompare(String(b.fullName || '')));
 
   const routeIds = children.map((c) => c.routeId?._id).filter(Boolean);
 
