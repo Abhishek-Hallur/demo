@@ -9,6 +9,20 @@ const driverMetaSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const passkeySchema = new mongoose.Schema(
+  {
+    credentialId: { type: String, required: true, maxlength: 256 },
+    publicKey: { type: String, required: true, maxlength: 2048 },
+    counter: { type: Number, min: 0, default: 0 },
+    transports: [{ type: String, maxlength: 30 }],
+    deviceType: { type: String, enum: ['singleDevice', 'multiDevice'], default: 'singleDevice' },
+    backedUp: { type: Boolean, default: false },
+    name: { type: String, trim: true, maxlength: 60, default: 'My phone' },
+    createdAt: { type: Date, default: Date.now }
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -62,6 +76,7 @@ const userSchema = new mongoose.Schema(
     relationshipToStudent: { type: String, trim: true, maxlength: 40, default: '' },
     consentAt: { type: Date, default: null },
     consentVersion: { type: String, maxlength: 40, default: '' },
+    passkeys: { type: [passkeySchema], default: [], select: false },
     approvalReviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     approvalReviewedAt: { type: Date, default: null },
     driverMeta: {

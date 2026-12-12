@@ -11,6 +11,7 @@ import {
   signInWithPopup,
   signOut
 } from 'firebase/auth';
+import { startAuthentication } from '@simplewebauthn/browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, registerUnauthorizedHandler, setAccessToken } from '../api/client.js';
 import { firebaseAuth, getFirebaseAuthMessage, requireFirebaseAuth } from '../firebase.js';
@@ -137,6 +138,28 @@ export function AuthProvider({ children }) {
     }
   }, [beginGoogleSignIn, syncFirebaseUser]);
 
+  const loginWithPasskey = useCallback(async (email) => {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail) throw new Error('Enter your school email first.');
+    try {
+      const optionsResponse = await api.post('/auth/passkeys/authentication/options', { email: normalizedEmail });
+      const { options, challengeToken } = optionsResponse.data.data;
+      const credential = await startAuthentication({ optionsJSON: options });
+      const result = await api.post('/auth/passkeys/authentication/verify', {
+        email: normalizedEmail,
+        challengeToken,
+        credential
+      });
+      const firebaseCredential = await signInWithCustomToken(requireFirebaseAuth(), result.data.data.customToken);
+      return await syncFirebaseUser(firebaseCredential.user);
+    } catch (error) {
+      if (error?.name === 'NotAllowedError') {
+        throw new Error('Device sign-in was cancelled. Try again or use your school password.');
+      }
+      throw error;
+    }
+  }, [syncFirebaseUser]);
+
   const register = useCallback(async (payload) => {
     const auth = requireFirebaseAuth();
     let firebaseUser = auth.currentUser;
@@ -199,6 +222,7 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(user),
       isInitializing,
       login,
+      loginWithPasskey,
       loginWithGoogle,
       beginGoogleSignIn,
       register,
@@ -206,7 +230,7 @@ export function AuthProvider({ children }) {
       refreshProfile,
       getAuthErrorMessage: getFirebaseAuthMessage
     }),
-    [user, isInitializing, login, loginWithGoogle, beginGoogleSignIn, register, logout, refreshProfile]
+    [user, isInitializing, login, loginWithPasskey, loginWithGoogle, beginGoogleSignIn, register, logout, refreshProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

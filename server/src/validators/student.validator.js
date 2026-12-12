@@ -27,7 +27,7 @@ export const studentListQuerySchema = baseListQuerySchema.extend({
 
 export const createStudentSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
-  studentCode: z.string().trim().toUpperCase().min(2).max(24),
+  studentCode: z.string().trim().toUpperCase().min(2).max(24).optional(),
   studentEmail: z.string().trim().max(254).toLowerCase().refine(
     (email) => email === '' || z.string().email().safeParse(email).success,
     'Enter a valid student email address'

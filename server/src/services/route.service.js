@@ -96,7 +96,7 @@ export async function updateRoute(id, data) {
   const updated = await Route.findByIdAndUpdate(
     id,
     { $set: payload },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
 
   if (!updated) {

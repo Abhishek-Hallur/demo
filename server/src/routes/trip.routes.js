@@ -10,6 +10,7 @@ import {
   delayTripSchema,
   tripLocationSchema,
   tripListQuerySchema,
+  startTripSchema,
   tripStudentSchema,
   updateCheckinSchema
 } from '../validators/trip.validator.js';
@@ -52,7 +53,7 @@ router.get('/:id', validate({ params: idParamSchema }), tripController.getOne);
 router.post(
   '/:id/start',
   requireRoles('driver', 'manager', 'admin'),
-  validate({ params: idParamSchema }),
+  validate({ params: idParamSchema, body: startTripSchema }),
   tripController.start
 );
 router.post(

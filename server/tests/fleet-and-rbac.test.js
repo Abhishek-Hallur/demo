@@ -29,6 +29,44 @@ async function loginAs(email) {
 }
 
 describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
+  it('limits passkey setup to drivers and returns a short-lived registration challenge', async () => {
+    await runSeed({ silent: true });
+    const driver = await loginAs('marcus.driver@saferoad.edu');
+    const manager = await loginAs('manager@saferoad.edu');
+
+    const devices = await request(app)
+      .get('/api/v1/auth/passkeys')
+      .set('Authorization', `Bearer ${driver.token}`);
+    expect(devices.status).toBe(200);
+    expect(devices.body.data).toEqual([]);
+
+    const options = await request(app)
+      .post('/api/v1/auth/passkeys/registration/options')
+      .set('Authorization', `Bearer ${driver.token}`)
+      .send({});
+    expect(options.status, JSON.stringify(options.body)).toBe(200);
+    expect(options.body.data.options.rp.id).toBe('localhost');
+    expect(options.body.data.challengeToken).toBeTruthy();
+
+    const failedSetup = await request(app)
+      .post('/api/v1/auth/passkeys/registration/verify')
+      .set('Authorization', `Bearer ${driver.token}`)
+      .send({ challengeToken: options.body.data.challengeToken, credential: {} });
+    expect(failedSetup.status).toBe(400);
+    const replayedSetup = await request(app)
+      .post('/api/v1/auth/passkeys/registration/verify')
+      .set('Authorization', `Bearer ${driver.token}`)
+      .send({ challengeToken: options.body.data.challengeToken, credential: {} });
+    expect(replayedSetup.status).toBe(400);
+    expect(replayedSetup.body.error.code).toBe('PASSKEY_CHALLENGE_EXPIRED');
+
+    const blocked = await request(app)
+      .post('/api/v1/auth/passkeys/registration/options')
+      .set('Authorization', `Bearer ${manager.token}`)
+      .send({});
+    expect(blocked.status).toBe(403);
+  });
+
   it('enforces parent scoping so parents only see their own children, buses, and notifications', async () => {
     await runSeed({ silent: true });
     const claire = await loginAs('claire.parent@saferoad.edu');
@@ -81,6 +119,29 @@ describe('Fleet, Trips, Parent Scoping, and RBAC', () => {
       .set('Authorization', `Bearer ${marcus.token}`);
     expect(tripsRes.status).toBe(200);
     const marcusTrip = tripsRes.body.data[0];
+
+    const scheduledTrip = await Trip.create({
+      busId: marcusTrip.busId._id || marcusTrip.busId,
+      routeId: marcusTrip.routeId._id || marcusTrip.routeId,
+      driverId: marcus.user._id,
+      status: 'scheduled',
+      scheduledStartAt: new Date(Date.now() + 60_000),
+      studentCheckins: []
+    });
+    const wrongBusStart = await request(app)
+      .post(`/api/v1/trips/${scheduledTrip._id}/start`)
+      .set('Authorization', `Bearer ${marcus.token}`)
+      .send({ busNumber: 'SR-999' });
+    expect(wrongBusStart.status).toBe(400);
+    expect(wrongBusStart.body.error.code).toBe('SCAN_ASSIGNED_BUS');
+
+    const correctBusNumber = marcusTrip.busId.busNumber;
+    const startedTrip = await request(app)
+      .post(`/api/v1/trips/${scheduledTrip._id}/start`)
+      .set('Authorization', `Bearer ${marcus.token}`)
+      .send({ busNumber: correctBusNumber });
+    expect(startedTrip.status, JSON.stringify(startedTrip.body)).toBe(200);
+    expect(startedTrip.body.data.trip.status).toBe('in_progress');
 
     const marcusBuses = await request(app)
       .get('/api/v1/buses')

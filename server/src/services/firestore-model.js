@@ -421,7 +421,7 @@ export function createFirestoreModel(mongooseModel, collectionName, relations = 
     async updateOne(filter, update) {
       const current = await new FirestoreQuery(model, filter, true).lean();
       if (!current) return { matchedCount: 0, modifiedCount: 0 };
-      await model.findOneAndUpdate({ _id: current._id }, update, { new: true });
+      await model.findOneAndUpdate({ _id: current._id }, update, { returnDocument: 'after' });
       return { matchedCount: 1, modifiedCount: 1 };
     },
 
@@ -438,6 +438,7 @@ export function createFirestoreModel(mongooseModel, collectionName, relations = 
           const latestSnapshot = await transaction.get(docRef);
           if (!latestSnapshot.exists) return null;
           const latest = { _id: latestSnapshot.id, ...plain(latestSnapshot.data()) };
+          if (!matches(latest, filter)) return null;
           const after = updateObject(latest, update);
           after.updatedAt = new Date();
           const previousReservations = reservationsFor(latest);
@@ -452,7 +453,7 @@ export function createFirestoreModel(mongooseModel, collectionName, relations = 
           transaction.set(docRef, after);
           for (const { ref } of changedPrevious) transaction.delete(ref);
           for (const { ref, field, value } of changedNext) transaction.set(ref, { collection: collectionName, field, value: plain(value), recordId: String(before._id) });
-          return options.new ? after : latest;
+          return options.returnDocument === 'after' || options.new === true ? after : latest;
         });
       });
     },

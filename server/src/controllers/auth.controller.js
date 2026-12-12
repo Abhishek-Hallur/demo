@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
 import * as authService from '../services/auth.service.js';
+import * as passkeyService from '../services/passkey.service.js';
 import { ApiError, sendSuccess } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -93,6 +94,36 @@ export const uploadAvatar = asyncHandler(async (req, res) => {
 export const deleteAvatar = asyncHandler(async (req, res) => {
   const user = await authService.removeUserAvatar(req.user._id);
   return sendSuccess(res, { user });
+});
+
+export const listPasskeys = asyncHandler(async (req, res) => {
+  const passkeys = await passkeyService.listPasskeys(req.user._id);
+  return sendSuccess(res, passkeys);
+});
+
+export const passkeyRegistrationOptions = asyncHandler(async (req, res) => {
+  const result = await passkeyService.makeRegistrationOptions(req.user._id);
+  return sendSuccess(res, result);
+});
+
+export const savePasskey = asyncHandler(async (req, res) => {
+  const passkey = await passkeyService.saveRegistration(req.user._id, req.body);
+  return sendSuccess(res, passkey, 201);
+});
+
+export const removePasskey = asyncHandler(async (req, res) => {
+  const result = await passkeyService.removePasskey(req.user._id, req.params.credentialId);
+  return sendSuccess(res, result);
+});
+
+export const passkeyAuthenticationOptions = asyncHandler(async (req, res) => {
+  const result = await passkeyService.makeAuthenticationOptions(req.body.email);
+  return sendSuccess(res, result);
+});
+
+export const passkeyAuthenticationVerify = asyncHandler(async (req, res) => {
+  const result = await passkeyService.verifyAuthentication(req.body);
+  return sendSuccess(res, result);
 });
 
 export const changePassword = asyncHandler(async (req, res) => {

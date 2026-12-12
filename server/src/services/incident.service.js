@@ -112,7 +112,7 @@ export async function updateIncidentStatus(user, id, { status, resolutionNotes }
   const updated = await Incident.findByIdAndUpdate(
     id,
     { $set: updates },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   )
     .populate('reportedBy', 'name role email')
     .populate('busId', 'busNumber plateNumber')

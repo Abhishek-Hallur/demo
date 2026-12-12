@@ -14,6 +14,8 @@ export const createTripSchema = z.object({
   scheduledStartAt: z.coerce.date().optional()
 });
 
+export const startTripSchema = z.object({ busNumber: z.string().trim().min(2).max(24).optional() });
+
 export const tripLocationSchema = z.object({
   lat: z.coerce.number().finite().min(-90).max(90),
   lng: z.coerce.number().finite().min(-180).max(180),

@@ -124,7 +124,7 @@ export async function updateAccountApproval(id, status, reviewerId) {
   const updated = await User.findByIdAndUpdate(
     id,
     { $set: { approvalStatus: status, isActive: true, approvalReviewedBy: reviewerId, approvalReviewedAt: new Date() } },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
   await RefreshToken.updateMany({ userId: id, revokedAt: null }, { $set: { revokedAt: new Date() } });
 
@@ -170,7 +170,7 @@ export async function updateUserByAdmin(id, data) {
   const updated = await User.findByIdAndUpdate(
     id,
     { $set: data },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
 
   if (!updated) {
@@ -191,7 +191,7 @@ export async function updatePlatformSettings(userId, data) {
   const updated = await SystemSetting.findOneAndUpdate(
     { key: 'platform' },
     { $set: { ...data, updatedBy: userId } },
-    { new: true, upsert: true, runValidators: true }
+    { returnDocument: 'after', upsert: true, runValidators: true }
   ).lean();
   return updated;
 }

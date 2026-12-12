@@ -112,7 +112,6 @@ describe('Health & Auth API', () => {
       .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
       .send({
         fullName: 'Nisha Desai',
-        studentCode: 'STU-9090',
         studentEmail: ' NISHA.DESAI@SCHOOL.EXAMPLE ',
         guardianMobile: '+91 98765 43432',
         grade: ''
@@ -120,6 +119,15 @@ describe('Health & Auth API', () => {
 
     expect(enrolled.status, JSON.stringify(enrolled.body)).toBe(201);
     expect(enrolled.body.data.parentId).toBeNull();
+    expect(enrolled.body.data.studentCode).toMatch(/^SR\d{8}$/);
+    const studentCode = enrolled.body.data.studentCode;
+    const secondEnrolled = await request(app)
+      .post('/api/v1/students')
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
+      .send({ fullName: 'Ishaan Kulkarni', guardianMobile: '9876543433' });
+    expect(secondEnrolled.status, JSON.stringify(secondEnrolled.body)).toBe(201);
+    expect(secondEnrolled.body.data.studentCode).toMatch(/^SR\d{8}$/);
+    expect(secondEnrolled.body.data.studentCode).not.toBe(studentCode);
     expect(enrolled.body.data.studentEmail).toBe('nisha.desai@school.example');
     expect(enrolled.body.data.guardianMobile).toBe('+91 98765 43432');
 
@@ -150,7 +158,7 @@ describe('Health & Auth API', () => {
         email: 'kavita@example.com',
         phone: '+91 98765 43432',
         applicantType: 'school_parent',
-        studentCode: 'STU-9090',
+        studentCode,
         relationshipToStudent: 'Mother',
         consent: true
       });
@@ -173,7 +181,7 @@ describe('Health & Auth API', () => {
       .send({ status: 'approved' });
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
 
-    const savedStudent = await Student.findOne({ studentCode: 'STU-9090' }).lean();
+    const savedStudent = await Student.findOne({ studentCode }).lean();
     expect(savedStudent.studentEmail).toBe('nisha.updated@school.example');
     expect(savedStudent.guardianMobile).toBe('+91 98765 43432');
     expect(String(savedStudent.parentId)).toBe(String(signup.body.data.user._id));

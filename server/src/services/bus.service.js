@@ -137,7 +137,7 @@ export async function updateBus(id, data, file) {
   const updated = await Bus.findByIdAndUpdate(
     id,
     { $set: updates },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   )
     .populate('driverId', 'name email phone driverMeta')
     .populate('assignedRouteId', 'name code direction estimatedDurationMinutes')

@@ -34,6 +34,7 @@ export function sanitizeUser(userDoc) {
   delete obj.passwordHash;
   delete obj.resetTokenHash;
   delete obj.resetTokenExpiresAt;
+  delete obj.passkeys;
   delete obj.__v;
   return obj;
 }
@@ -117,7 +118,7 @@ export async function getUserByFirebaseIdentity({ uid, email, emailVerified, sig
     user = await User.findOneAndUpdate(
       { email: normalizedEmail, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }] },
       { $set: { firebaseUid: uid }, $unset: { passwordHash: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
   }
   if (!user && emailVerified && env.ADMIN_EMAILS.includes(normalizedEmail)) {
@@ -129,7 +130,7 @@ export async function getUserByFirebaseIdentity({ uid, email, emailVerified, sig
       ? await User.findOneAndUpdate(
         { _id: existing._id, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }, { firebaseUid: uid }] },
         { $set: { firebaseUid: uid, role: 'admin', isActive: true, approvalStatus: 'approved', ...(name ? { name } : {}) }, $unset: { passwordHash: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean()
       : await User.create({
         name: String(name || normalizedEmail.split('@')[0] || 'School Admin').trim().slice(0, 80),
@@ -144,7 +145,7 @@ export async function getUserByFirebaseIdentity({ uid, email, emailVerified, sig
     user = await User.findOneAndUpdate(
       { _id: user._id, firebaseUid: uid },
       { $set: { role: 'admin', isActive: true, approvalStatus: 'approved', ...(name ? { name } : {}) } },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
   }
   if (!user || user.email.toLowerCase() !== normalizedEmail) {
@@ -185,7 +186,7 @@ export async function migrateLegacyAccount({ email, password }) {
   const linked = await User.findOneAndUpdate(
     { _id: user._id, firebaseUid: { $exists: false } },
     { $set: { firebaseUid: firebaseUser.uid }, $unset: { passwordHash: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
   if (!linked) {
     await firebase.deleteUser(firebaseUser.uid).catch(() => {});
@@ -272,7 +273,7 @@ export async function updateUserProfile(userId, updates) {
   const user = await User.findByIdAndUpdate(
     userId,
     { $set: updates },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
 
   if (!user) {
@@ -310,7 +311,7 @@ export async function updateUserAvatar(userId, file) {
   const updated = await User.findByIdAndUpdate(
     userId,
     { $set: { avatarUrl: nextAvatarUrl } },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
 
   if (existing.avatarUrl && existing.avatarUrl !== nextAvatarUrl) {
@@ -329,7 +330,7 @@ export async function removeUserAvatar(userId) {
   const updated = await User.findByIdAndUpdate(
     userId,
     { $set: { avatarUrl: '' } },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
 
   if (existing.avatarUrl) {

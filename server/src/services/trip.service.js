@@ -259,12 +259,22 @@ export async function removeTripStudent(user, tripId, studentId) {
   return getTripById(user, trip._id);
 }
 
-export async function startTrip(user, tripId) {
+export async function startTrip(user, tripId, { busNumber } = {}) {
   const trip = await Trip.findById(tripId);
   if (!trip) {
     throw new ApiError(404, 'NOT_FOUND', 'Trip not found');
   }
   await assertTripDriverOrManager(user, trip);
+
+  if (user.role === 'driver') {
+    const assignedBus = await Bus.findById(trip.busId).select('busNumber driverId').lean();
+    if (!assignedBus || String(assignedBus.driverId) !== String(user._id)) {
+      throw new ApiError(403, 'BUS_NOT_ASSIGNED', 'This bus is not assigned to your driver account. Ask the school office for help.');
+    }
+    if (String(busNumber || '').trim().toUpperCase() !== assignedBus.busNumber) {
+      throw new ApiError(400, 'SCAN_ASSIGNED_BUS', `Scan bus ${assignedBus.busNumber} before starting this route.`);
+    }
+  }
 
   if (trip.status !== 'scheduled') {
     throw new ApiError(400, 'INVALID_TRANSITION', 'Only a scheduled trip can be started');

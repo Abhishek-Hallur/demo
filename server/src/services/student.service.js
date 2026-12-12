@@ -8,6 +8,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
 import { computeStopEtas } from './trip.service.js';
 import { listActiveStudentsForAccount } from './student-access.service.js';
+import { randomInt } from 'node:crypto';
 
 async function validateStudentRefs({ parentId, routeId, pickupStopId, dropoffStopId }) {
   if (parentId) {
@@ -69,7 +70,21 @@ export async function listStudents(query) {
 
 export async function createStudent(data) {
   await validateStudentRefs(data);
-  const created = await Student.create(data);
+  const suppliedCode = data.studentCode;
+  let created;
+  for (let attempt = 0; attempt < (suppliedCode ? 1 : 8); attempt += 1) {
+    const year = String(new Date().getFullYear()).slice(-2);
+    const generatedCode = `SR${year}${String(randomInt(0, 1_000_000)).padStart(6, '0')}`;
+    try {
+      created = await Student.create({ ...data, studentCode: suppliedCode || generatedCode });
+      break;
+    } catch (error) {
+      const isGeneratedCodeCollision = !suppliedCode && error?.code === 11000 && (
+        Boolean(error?.keyPattern?.studentCode) || error?.keyValue?.studentCode !== undefined
+      );
+      if (!isGeneratedCodeCollision || attempt === 7) throw error;
+    }
+  }
   return Student.findById(created._id)
     .populate('parentId', 'name email phone')
     .populate('routeId', 'name code direction stops')
@@ -81,7 +96,7 @@ export async function updateStudent(id, data) {
   const updated = await Student.findByIdAndUpdate(
     id,
     { $set: data },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   )
     .populate('parentId', 'name email phone')
     .populate('routeId', 'name code direction stops')

@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, MapPin, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Clock, MapPin, Plus, QrCode, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getApiErrorMessage, resolveAssetUrl } from '../api/client.js';
 import { Badge, StopEtaBadge } from '../components/Badge.jsx';
 import { Button } from '../components/Button.jsx';
 import { Card, StatCard } from '../components/Card.jsx';
 import { ChangePasswordCard } from '../components/ChangePasswordCard.jsx';
+import { BusScanModal } from '../components/BusScanModal.jsx';
+import { DriverPasskeyCard } from '../components/DriverPasskeyCard.jsx';
 import { FleetMap } from '../components/FleetMap.jsx';
 import { Input, Select, Textarea } from '../components/FormFields.jsx';
 import { Modal } from '../components/Modal.jsx';
@@ -21,6 +23,8 @@ export function DriverNavigationScreen() {
   const [addStudentsOpen, setAddStudentsOpen] = useState(false);
   const [delayMinutes, setDelayMinutes] = useState(10);
   const [delayReason, setDelayReason] = useState('');
+  const [busScanOpen, setBusScanOpen] = useState(false);
+  const [busScanConfirmed, setBusScanConfirmed] = useState(false);
 
   const trackingQuery = useQuery({
     queryKey: ['driver', 'live'],
@@ -30,6 +34,11 @@ export function DriverNavigationScreen() {
 
   const bus = trackingQuery.data?.buses?.[0] || null;
   const activeTrip = trackingQuery.data?.activeTrips?.[0] || null;
+  useEffect(() => setBusScanConfirmed(false), [activeTrip?._id, bus?._id]);
+  const confirmAssignedBus = useCallback(() => {
+    setBusScanConfirmed(true);
+    setBusScanOpen(false);
+  }, []);
   const [gpsState, setGpsState] = useState({ status: 'idle', message: 'Location sharing starts when you start a route.' });
   const locationRequestInFlight = useRef(false);
 
@@ -100,13 +109,13 @@ export function DriverNavigationScreen() {
   });
 
   const tripAction = useMutation({
-    mutationFn: async (action) => api.post(`/trips/${activeTrip._id}/${action}`, {}),
-    onSuccess: (_, action) => {
+    mutationFn: async ({ action, busNumber }) => api.post(`/trips/${activeTrip._id}/${action}`, busNumber ? { busNumber } : {}),
+    onSuccess: (_, variables) => {
       setActionError('');
       queryClient.invalidateQueries({ queryKey: ['driver', 'live'] });
       queryClient.invalidateQueries({ queryKey: ['trip', activeTrip?._id] });
-      if (action === 'start') setBanner('Route started.');
-      if (action === 'complete') setBanner('Route completed.');
+      if (variables.action === 'start') setBanner('Route started.');
+      if (variables.action === 'complete') setBanner('Route completed.');
     },
     onError: (err) => setActionError(getApiErrorMessage(err, 'Could not update route'))
   });
@@ -279,9 +288,14 @@ export function DriverNavigationScreen() {
             {activeTrip ? (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {activeTrip.status === 'scheduled' ? (
-                  <Button size="lg" loading={tripAction.isPending} onClick={() => tripAction.mutate('start')}>
+                  <>
+                    <Button size="lg" variant={busScanConfirmed ? 'secondary' : 'primary'} onClick={() => setBusScanOpen(true)}>
+                      <QrCode size={17} aria-hidden="true" /> {busScanConfirmed ? 'Bus checked' : 'Scan assigned bus'}
+                    </Button>
+                    <Button size="lg" loading={tripAction.isPending} disabled={!busScanConfirmed} onClick={() => tripAction.mutate({ action: 'start', busNumber: bus?.busNumber })}>
                     Start route
-                  </Button>
+                    </Button>
+                  </>
                 ) : null}
                 {['in_progress', 'delayed'].includes(activeTrip.status) ? (
                   <>
@@ -289,7 +303,7 @@ export function DriverNavigationScreen() {
                       size="lg"
                       variant="secondary"
                       loading={tripAction.isPending}
-                      onClick={() => tripAction.mutate('complete')}
+                      onClick={() => tripAction.mutate({ action: 'complete' })}
                     >
                       Finish route
                     </Button>
@@ -433,6 +447,11 @@ export function DriverNavigationScreen() {
               </div>
             </Card>
           ) : null}
+          {activeTrip?.status === 'scheduled' && !busScanConfirmed ? (
+            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 'var(--text-caption)' }}>
+              First check the QR code inside bus {bus?.busNumber || 'assigned to you'}. Then you can start the route.
+            </p>
+          ) : null}
         </>
       )}
 
@@ -459,6 +478,12 @@ export function DriverNavigationScreen() {
           ))}
         </div>
       </Modal>
+      <BusScanModal
+        isOpen={busScanOpen}
+        busNumber={bus?.busNumber}
+        onClose={() => setBusScanOpen(false)}
+        onConfirm={confirmAssignedBus}
+      />
 
       <Modal
         isOpen={delayModalOpen}
@@ -752,6 +777,8 @@ export function DriverProfileScreen() {
           </Button>
         </form>
       </Card>
+
+      <DriverPasskeyCard />
 
       <ChangePasswordCard />
     </div>

@@ -1,18 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
+import QRCode from 'qrcode';
 import {
   Bus,
   CheckCircle2,
   Edit3,
   MapPin,
   Plus,
+  QrCode,
   Search,
   Trash2,
   Users,
   Wrench
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { API_ORIGIN, api, applyApiErrorsToForm, getApiErrorMessage } from '../api/client.js';
@@ -63,11 +65,24 @@ export function BusesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBus, setEditingBus] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [qrBus, setQrBus] = useState(null);
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const [banner, setBanner] = useState('');
   const [actionError, setActionError] = useState('');
   const [formError, setFormError] = useState('');
   const debouncedSearch = useDebounce(search, 300);
+
+  useEffect(() => {
+    let active = true;
+    setQrDataUrl('');
+    if (qrBus?.busNumber) {
+      QRCode.toDataURL(`SAFEROAD:BUS:${qrBus.busNumber}`, { width: 320, margin: 2, errorCorrectionLevel: 'M' })
+        .then((value) => { if (active) setQrDataUrl(value); })
+        .catch(() => { if (active) setQrDataUrl(''); });
+    }
+    return () => { active = false; };
+  }, [qrBus]);
 
   const busesQuery = useQuery({
     queryKey: ['buses', page, debouncedSearch, statusFilter],
@@ -193,6 +208,23 @@ export function BusesPage() {
   const maintenanceCount = buses.filter((b) => b.status === 'maintenance').length;
   const assignedCount = buses.filter((b) => Boolean(b.assignedRouteId)).length;
   const totalSeats = buses.reduce((acc, b) => acc + (Number(b.capacity) || 0), 0);
+
+  function printBusQr() {
+    if (!qrDataUrl || !qrBus) return;
+    let frame = document.getElementById('saferoad-bus-qr-print');
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.id = 'saferoad-bus-qr-print';
+      Object.assign(frame.style, { position: 'fixed', width: '0', height: '0', border: '0', visibility: 'hidden' });
+      document.body.appendChild(frame);
+    }
+    const safeBusNumber = String(qrBus.busNumber).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+    const doc = frame.contentWindow.document;
+    doc.open();
+    doc.write(`<!doctype html><html><head><title>SafeRoad bus ${safeBusNumber}</title><style>body{font:16px Arial,sans-serif;text-align:center;padding:24px;color:#10222c}img{width:320px;height:320px;image-rendering:pixelated}h1{font-size:28px}p{color:#465963}</style></head><body><h1>SafeRoad · Bus ${safeBusNumber}</h1><img src="${qrDataUrl}" alt="Bus QR"><p>Scan this code before starting the route.</p></body></html>`);
+    doc.close();
+    window.setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); }, 200);
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -469,6 +501,9 @@ export function BusesPage() {
                         {canManage ? (
                           <td>
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                              <Button variant="ghost" size="sm" onClick={() => setQrBus(bus)} aria-label={`Show bus QR code for ${bus.busNumber}`}>
+                                <QrCode size={14} /><span>Bus QR</span>
+                              </Button>
                               <Button variant="ghost" size="sm" onClick={() => openEdit(bus)}>
                                 <Edit3 size={14} />
                                 <span>Edit</span>
@@ -496,6 +531,18 @@ export function BusesPage() {
           <Pagination meta={busesQuery.data.meta} onPageChange={setPage} />
         </motion.div>
       )}
+
+      <Modal
+        isOpen={Boolean(qrBus)}
+        title={`QR code for ${qrBus?.busNumber || 'bus'}`}
+        subtitle="Print this code and place it inside the matching bus. Drivers scan it before starting a route."
+        onClose={() => setQrBus(null)}
+      >
+        {qrDataUrl ? <img src={qrDataUrl} alt={`Bus QR code for ${qrBus?.busNumber}`} style={{ display: 'block', width: 240, height: 240, margin: '8px auto', imageRendering: 'pixelated' }} /> : <LoadingState rows={1} label="Creating bus QR code" />}
+        <p style={{ textAlign: 'center', color: 'var(--text-secondary)', margin: 0 }}>Bus number: <strong>{qrBus?.busNumber}</strong></p>
+        <p style={{ color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>This code confirms the bus number. Keep it inside the bus; it is not a login code.</p>
+        <Button type="button" variant="secondary" disabled={!qrDataUrl} onClick={printBusQr}>Print QR code</Button>
+      </Modal>
 
       <Modal
         isOpen={modalOpen}

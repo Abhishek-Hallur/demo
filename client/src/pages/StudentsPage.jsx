@@ -113,12 +113,13 @@ export function StudentsPage() {
   const saveMutation = useMutation({
     mutationFn: (payload) =>
       editing ? api.patch(`/students/${editing._id}`, payload) : api.post('/students', payload),
-    onSuccess: () => {
+    onSuccess: (response) => {
       setFieldErrors({});
       queryClient.invalidateQueries({ queryKey: ['students'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'alerts'] });
       setModalOpen(false);
-      setBanner(editing ? 'Student updated.' : 'Student enrolled.');
+      const savedStudent = response?.data?.data;
+      setBanner(editing ? 'Student updated.' : `Student enrolled. Student ID: ${savedStudent?.studentCode || 'see the roster'}`);
     },
     onError: (err) => {
       setFieldErrors(extractApiFieldErrors(err));
@@ -445,6 +446,7 @@ export function StudentsPage() {
             const hasEmergencyDetails = Object.values(emergencyFields).some(Boolean);
             saveMutation.mutate({
               ...form,
+              studentCode: editing ? form.studentCode : undefined,
               grade: form.grade.trim(),
               emergencyContact: hasEmergencyDetails ? emergencyFields : undefined
             });
@@ -461,14 +463,11 @@ export function StudentsPage() {
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
             />
-            <Input
-              label="Student ID"
-              required
-              placeholder="STU-1005"
-              error={fieldErrors.studentCode}
-              value={form.studentCode}
-              onChange={(e) => setForm({ ...form, studentCode: e.target.value.toUpperCase() })}
-            />
+            <div role="status" className="alert alert-info">
+              {editing
+                ? <>Student ID: <strong>{editing.studentCode}</strong></>
+                : 'SafeRoad will create a unique 10-character Student ID when you save. Share it with the family.'}
+            </div>
             <Input
               label="Guardian mobile number"
               required
@@ -621,16 +620,16 @@ export function StudentsPage() {
             />
           </div></Suspense> : null}
 
+          </div>
+          </details>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+            <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" loading={saveMutation.isPending}>
               {editing ? 'Save Changes' : 'Enroll Student'}
             </Button>
           </div>
-          </div>
-          </details>
         </form>
       </Modal>
 

@@ -8,6 +8,7 @@ Use the guide for your role. The school must create the student record before a 
 
 - Get your SafeRoad email and password from the school transport office.
 - Ask the school to assign your account a bus, route, and trip.
+- Ask staff to print the QR code for your assigned bus and put it inside that bus.
 - Use a phone with mobile data or Wi-Fi and allow location access. Live GPS needs an internet connection and a secure website address beginning with `https://`.
 
 ### Sign in and start a trip
@@ -17,17 +18,30 @@ Use the guide for your role. The school must create the student record before a 
    - **You should see:** your driver home screen.
 3. Choose **My route** or **Navigation** in the menu.
    - **You should see:** your assigned bus, route, stops, and trip. If none appears, ask the transport office to assign them.
-4. When the trip is ready to begin, choose **Start route**.
-5. When your phone asks, choose **Allow location**. Keep the browser open during the trip.
+4. Choose **Scan assigned bus**. Point the camera at the QR inside your bus. If camera scan is not available, enter the code printed beside the QR. Check that the bus number matches.
+   - **You should see:** **Bus checked**. If it is the wrong bus, SafeRoad tells you which bus is assigned.
+5. Choose **Start route**. When your phone asks, choose **Allow location**. Keep the browser open during the trip.
    - **You should see:** GPS status change to **GPS is sharing** and your bus location appear on the map.
 6. For each student, choose the correct status: **Checked in**, **On bus**, **Dropped off**, or **Absent**. The totals update on the page.
    - **You should see:** the student's new status and updated counts. Parents and school staff can see updates after sync.
 7. When the trip is complete, choose **Finish route**.
 
+### Set up quick sign-in on your phone
+
+1. Sign in once with the email and password given by the school.
+2. Open **Profile** and choose **Set up this phone**.
+3. Follow the phone message. It may ask for face check, fingerprint, or the phone PIN.
+   - **You should see:** the phone listed under quick sign-in devices.
+4. Next time, enter your school email on the sign-in page and choose **Driver: use face, fingerprint or phone PIN**.
+
+Your phone handles that check. SafeRoad does not save a face photo or fingerprint. Use your school password if the phone cannot do a passkey.
+
 ### Common problems
 
 - **No route assigned:** Contact the transport office. Ask them to assign your driver account to a bus, route, and trip.
 - **Location is not sharing:** Turn on phone location, allow location for the browser, check internet, and reload the secure (`https://`) SafeRoad page. Keep the page open.
+- **Bus scan does not work:** Check the bus number shown on the QR. Allow camera access. If this browser cannot scan, type the short code printed beside the QR. Ask staff to print a new QR if it is damaged.
+- **Face/fingerprint sign-in does not work:** Use the school email and password. Open **Profile** and set up the phone again, or ask staff to remove the old phone from your driver account.
 - **Sign-in details do not work:** Check for spaces and spelling. Use **Forgot password?** for an email/password account, or ask school staff to check that your driver account is active.
 - **Student is missing from the list:** Ask the transport office to add the student to the school roster and trip. The driver may add or remove a student from a scheduled trip list, but only school staff can change the main student record.
 - **A status will not save:** Check internet and try again. If it still fails, tell the transport office the route, student, approximate time, and error shown.
@@ -36,6 +50,7 @@ Use the guide for your role. The school must create the student record before a 
 
 - [ ] I can sign in with the account from school.
 - [ ] I see the correct bus, route, trip, and stop list.
+- [ ] I checked the QR code inside my assigned bus before starting.
 - [ ] GPS says it is sharing after I allow location.
 - [ ] I can update a student's boarding status and see the counts change.
 - [ ] I finish the trip when it is done.
@@ -47,7 +62,7 @@ Use the guide for your role. The school must create the student record before a 
 ### Before you start
 
 - You need an active school manager or admin account. The system owner must set up the first admin account; the public sign-up form is for parent/guardian requests, not staff.
-- Keep each student's school ID and the guardian's 10-digit mobile number. Grade and emergency contact details are optional unless your school requires them.
+- Keep the guardian's 10-digit mobile number. SafeRoad creates a unique 10-character student ID when you save. Grade and emergency contact details are optional unless your school requires them.
 - Have the bus, route, stops, driver details, and trip times ready if transport will start immediately.
 
 ### Enroll a student first
@@ -55,12 +70,12 @@ Use the guide for your role. The school must create the student record before a 
 1. Sign in with your school staff account.
 2. Open **Students** or **Student Management** from the menu (the page address is `/roster`).
 3. Choose **Add Student**.
-4. Enter the student's full name, unique school student ID, and guardian mobile number. Add student email, grade/class, and emergency contact details only when available or required by school policy.
+4. Enter the student's full name and guardian mobile number. SafeRoad creates the Student ID when you save. Add the student's email, grade/class, and emergency contact details only when available or needed by school policy.
 5. **Parent Account is optional.** If the parent has not registered, leave it as **No parent linked yet**. Do not wait for a parent account.
 6. Add the route and pickup/drop-off details if known. These can be added later in **Transport setup**.
-7. Choose **Enroll Student** / **Save Changes** in the form.
-   - **You should see:** a success message that the student was enrolled and the student appears in the roster.
-8. Give the family the Student ID and the guardian mobile number saved on the record. They need both to request parent access.
+7. Choose **Enroll Student** at the bottom of the form. The button stays visible even when transport details are open.
+   - **You should see:** a success message with the new Student ID, and the student appears in the roster.
+8. Give the family the Student ID and the same guardian mobile number saved on the record. They need both to request parent access.
 
 ### Add a driver and assign transport
 
@@ -82,7 +97,7 @@ Use the guide for your role. The school must create the student record before a 
 
 ### Common problems
 
-- **Duplicate student ID:** Search the roster first. Correct the existing record instead of creating a duplicate. Student IDs must be unique.
+- **Student ID is missing:** Save the student first. SafeRoad creates the ID and shows it in the success message and roster. Share that ID with the family.
 - **Parent says ID/mobile do not match:** Check the ID and the guardian mobile saved on the student record. Update the roster to the number the guardian gave the school, then ask the guardian to try again.
 - **Request is missing:** Confirm the parent submitted **Send request**, then reload **Sign-up requests** and check the **Pending** filter. Confirm the parent used the right school ID and mobile.
 - **Driver cannot see a route:** Check the driver's account is active and that a bus, route, and trip were assigned.
@@ -90,7 +105,7 @@ Use the guide for your role. The school must create the student record before a 
 
 ### School staff checklist
 
-- [ ] Student appears in the roster with a unique ID and correct guardian mobile.
+- [ ] Student appears in the roster with a new ID and correct guardian mobile.
 - [ ] Parent account is left blank when no parent has signed up yet.
 - [ ] Driver account is active and has the correct bus, route, and trip assigned.
 - [ ] Parent request was checked against the school record before approval.

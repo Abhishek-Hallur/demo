@@ -33,7 +33,7 @@ export const removeStudent = asyncHandler(async (req, res) => {
 });
 
 export const start = asyncHandler(async (req, res) => {
-  const data = await tripService.startTrip(req.user, req.params.id);
+  const data = await tripService.startTrip(req.user, req.params.id, req.body);
   return sendSuccess(res, data);
 });
 

@@ -27,7 +27,7 @@ See [USER_GUIDE.md](./USER_GUIDE.md) for printable steps for drivers, school sta
 ## What you can do
 
 - **Parents:** See bus location and route updates for students linked to your account.
-- **Drivers:** See your route and student pickup points, record check-in/boarding/drop-off, view live trip counts, and report a problem. Before a scheduled trip starts, drivers may add or remove students from that trip list; school student records remain managed by the school.
+- **Drivers:** See your route and student pickup points, check the assigned bus QR before starting, record check-in/boarding/drop-off, view live trip counts, and report a problem. Drivers can set up phone sign-in with the phone's face check, fingerprint, or PIN after their first password sign-in. Before a scheduled trip starts, drivers may add or remove students from that trip list; school student records remain managed by the school.
 - **School managers:** Manage buses, routes, students, trips, and account requests.
 - **School admins:** Manage staff accounts and school settings.
 - **New parent accounts:** Parents register directly with Google, then enter the student ID and mobile number saved by the school. Staff approve the request before bus details are shown.

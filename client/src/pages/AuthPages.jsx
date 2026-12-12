@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { ArrowLeft, Bell, Bus, CheckCircle2, Lock, Mail, MapPin, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Bell, Bus, CheckCircle2, Fingerprint, Lock, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
@@ -98,17 +98,20 @@ function MinimalAuthShell({ title, subtitle, children }) {
 }
 
 export function LoginPage() {
-  const { login, loginWithGoogle, getAuthErrorMessage } = useAuth();
+  const { login, loginWithGoogle, loginWithPasskey, getAuthErrorMessage } = useAuth();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isPasskeyLoading, setIsPasskeyLoading] = useState(false);
 
   const {
     register,
+    watch,
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting }
   } = useForm({ resolver: zodResolver(loginSchema) });
+  const emailValue = watch('email', '');
 
   async function onSubmit(values) {
     setServerError('');
@@ -135,6 +138,19 @@ export function LoginPage() {
       }
     } finally {
       setIsGoogleLoading(false);
+    }
+  }
+
+  async function onDriverPasskeyLogin() {
+    setServerError('');
+    setIsPasskeyLoading(true);
+    try {
+      const user = await loginWithPasskey(emailValue);
+      navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
+    } catch (err) {
+      setServerError(getAuthErrorMessage(err));
+    } finally {
+      setIsPasskeyLoading(false);
     }
   }
 
@@ -176,6 +192,9 @@ export function LoginPage() {
       <Button type="button" variant="secondary" size="lg" loading={isGoogleLoading} disabled={isSubmitting} onClick={onGoogleLogin} style={{ width: '100%' }}>
         <span aria-hidden="true" style={{ fontWeight: 700, fontSize: 18, marginRight: 10, color: '#4285F4' }}>G</span>
         Continue with Google
+      </Button>
+      <Button type="button" variant="ghost" size="lg" loading={isPasskeyLoading} disabled={!emailValue || isSubmitting || isGoogleLoading} onClick={onDriverPasskeyLogin} style={{ width: '100%', marginTop: 8 }}>
+        <Fingerprint size={18} aria-hidden="true" /> Driver: use face, fingerprint or phone PIN
       </Button>
       <p className="auth-form-subtitle" style={{ marginTop: 10, fontSize: 'var(--text-caption)' }}>
         School admins use their approved email. Drivers use the sign-in details given by their school. Parents and students need the ID issued by their school to create an account.
