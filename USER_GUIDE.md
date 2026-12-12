@@ -47,7 +47,7 @@ Use the guide for your role. The school must create the student record before a 
 ### Before you start
 
 - You need an active school manager or admin account. The system owner must set up the first admin account; the public sign-up form is for parent/guardian requests, not staff.
-- Keep each student's school ID, grade/class, guardian name, and the same mobile number the guardian will use to register.
+- Keep each student's school ID and the guardian's 10-digit mobile number. Grade and emergency contact details are optional unless your school requires them.
 - Have the bus, route, stops, driver details, and trip times ready if transport will start immediately.
 
 ### Enroll a student first
@@ -55,11 +55,12 @@ Use the guide for your role. The school must create the student record before a 
 1. Sign in with your school staff account.
 2. Open **Students** or **Student Management** from the menu (the page address is `/roster`).
 3. Choose **Add Student**.
-4. Enter the student's full name, unique school student ID, grade/class, and emergency contact name, phone, and relationship.
+4. Enter the student's full name, unique school student ID, and guardian mobile number. Add student email, grade/class, and emergency contact details only when available or required by school policy.
 5. **Parent Account is optional.** If the parent has not registered, leave it as **No parent linked yet**. Do not wait for a parent account.
-6. Add the route and pickup/drop-off details if known. These can be added later.
-7. Choose **Save** / **Add Student** in the form.
+6. Add the route and pickup/drop-off details if known. These can be added later in **Transport setup**.
+7. Choose **Enroll Student** / **Save Changes** in the form.
    - **You should see:** a success message that the student was enrolled and the student appears in the roster.
+8. Give the family the Student ID and the guardian mobile number saved on the record. They need both to request parent access.
 
 ### Add a driver and assign transport
 
@@ -82,7 +83,7 @@ Use the guide for your role. The school must create the student record before a 
 ### Common problems
 
 - **Duplicate student ID:** Search the roster first. Correct the existing record instead of creating a duplicate. Student IDs must be unique.
-- **Parent says ID/mobile do not match:** Check the ID for spelling and the contact number saved under the student's emergency contact. Update the roster to the number the guardian gave the school, then ask the guardian to try again.
+- **Parent says ID/mobile do not match:** Check the ID and the guardian mobile saved on the student record. Update the roster to the number the guardian gave the school, then ask the guardian to try again.
 - **Request is missing:** Confirm the parent submitted **Send request**, then reload **Sign-up requests** and check the **Pending** filter. Confirm the parent used the right school ID and mobile.
 - **Driver cannot see a route:** Check the driver's account is active and that a bus, route, and trip were assigned.
 - **Save shows an error:** Read the message beside the form fields, correct those fields, and save again. If there is a server error, record the time and page and contact the SafeRoad system administrator.
@@ -131,7 +132,7 @@ The most likely reason is that the school has not added the student to SafeRoad 
 
 1. Check that the school has enrolled the student in SafeRoad and ask staff to confirm the student ID and guardian mobile number. The school does not need to add your email.
 2. Choose the Google account you used for your request, then enter the same ID and mobile number you gave the school. Try the number with 10 digits; adding `+91` is also accepted.
-3. If the form says the ID and mobile do not match, contact the school office. Ask staff to check the student's ID and the emergency contact mobile in the roster. After they correct it, submit the request again.
+3. If the form says the ID and mobile do not match, contact the school office. Ask staff to check the student's ID and the guardian mobile in the roster. After they correct it, submit the request again.
 4. If you see **Email is already registered**, go to **Sign in** and choose **Forgot password?**. Use the same Google account if you originally registered with Google.
 5. If the status is **Pending**, do not create another account. Ask the school to open **Sign-up requests** and review your request.
 6. If the status is **Rejected** or **Suspended**, contact the school office and give them the student ID and registration email. Do not send your password.
@@ -151,6 +152,6 @@ When asking the school for help, provide the student's ID, your registration ema
 
 ## QA check of the enrollment path
 
-The school roster now allows a student to be created before a parent account exists. The automated API test covers this full path: staff enrolls the student, parent requests access using the matching ID/mobile, staff approves the request, and the parent overview shows the student. The server test suite passes (16 tests), and the client production build succeeds.
+The school roster allows a student to be created before a parent account exists. Automated API tests cover this full path: staff enrolls the student, a parent requests access using the matching ID/mobile, staff approves the request, and the parent overview shows the student. The server suite currently has 18 passing tests, and the client production build succeeds. These checks do not replace a live browser test with the school's Firebase settings.
 
 Email/Password and Google sign-in are enabled in the Firebase project. If users already have the sign-in page open, ask them to reload it before retrying. Do not use real family records for testing; automated tests use separate made-up test records.

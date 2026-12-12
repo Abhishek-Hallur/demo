@@ -11,30 +11,33 @@ import {
   Search,
   Trash2
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { api, extractApiFieldErrors, getApiErrorMessage } from '../api/client.js';
 import { Badge } from '../components/Badge.jsx';
 import { Button } from '../components/Button.jsx';
 import { Card, StatCard } from '../components/Card.jsx';
 import { Input, Select } from '../components/FormFields.jsx';
 import { Modal } from '../components/Modal.jsx';
-import { StudentLocationPicker } from '../components/StudentLocationPicker.jsx';
 import { Pagination } from '../components/Pagination.jsx';
 import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/StateBlocks.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useDebounce } from '../hooks/useDebounce.js';
 
+const StudentLocationPicker = lazy(() => import('../components/StudentLocationPicker.jsx').then((module) => ({ default: module.StudentLocationPicker })));
+
 const EMPTY_FORM = {
   fullName: '',
   studentCode: '',
-  grade: 'Grade 4',
+  studentEmail: '',
+  guardianMobile: '',
+  grade: '',
   parentId: '',
   routeId: '',
   pickupStopId: '',
   dropoffStopId: '',
   pickupLocation: null,
   dropoffLocation: null,
-  emergencyContact: { name: '', phone: '', relation: 'Parent' }
+  emergencyContact: { name: '', phone: '', relation: '' }
 };
 
 function getInitials(name) {
@@ -63,6 +66,8 @@ export function StudentsPage() {
   const [search, setSearch] = useState('');
   const [routeFilter, setRouteFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [transportSetupOpen, setTransportSetupOpen] = useState(false);
+  const [parentLinkOpen, setParentLinkOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -90,7 +95,8 @@ export function StudentsPage() {
 
   const parentsQuery = useQuery({
     queryKey: ['users', 'parents-select'],
-    queryFn: async () => (await api.get('/users', { params: { role: 'parent', limit: 50 } })).data.data
+    queryFn: async () => (await api.get('/users', { params: { role: 'parent', limit: 50 } })).data.data,
+    enabled: modalOpen && parentLinkOpen
   });
 
   const routesQuery = useQuery({
@@ -100,7 +106,8 @@ export function StudentsPage() {
 
   const busesQuery = useQuery({
     queryKey: ['buses', 'student-suggestion'],
-    queryFn: async () => (await api.get('/buses', { params: { limit: 50 } })).data.data
+    queryFn: async () => (await api.get('/buses', { params: { limit: 50 } })).data.data,
+    enabled: modalOpen && transportSetupOpen && Boolean(form.pickupLocation)
   });
 
   const saveMutation = useMutation({
@@ -142,6 +149,8 @@ export function StudentsPage() {
     setFormError('');
     setFieldErrors({});
     setForm(EMPTY_FORM);
+    setTransportSetupOpen(false);
+    setParentLinkOpen(false);
     setModalOpen(true);
   }
 
@@ -152,15 +161,19 @@ export function StudentsPage() {
     setForm({
       fullName: student.fullName,
       studentCode: student.studentCode,
-      grade: student.grade,
+      studentEmail: student.studentEmail || '',
+      guardianMobile: student.guardianMobile || student.emergencyContact?.phone || '',
+      grade: student.grade || '',
       parentId: student.parentId?._id || '',
       routeId: student.routeId?._id || '',
       pickupStopId: student.pickupStopId || '',
       dropoffStopId: student.dropoffStopId || '',
       pickupLocation: student.pickupLocation || null,
       dropoffLocation: student.dropoffLocation || null,
-      emergencyContact: student.emergencyContact || { name: '', phone: '', relation: 'Parent' }
+      emergencyContact: student.emergencyContact || { name: '', phone: '', relation: '' }
     });
+    setTransportSetupOpen(Boolean(student.routeId || student.pickupLocation || student.dropoffLocation));
+    setParentLinkOpen(Boolean(student.parentId));
     setModalOpen(true);
   }
 
@@ -334,6 +347,9 @@ export function StudentsPage() {
                             <span className="badge badge-soft" style={{ marginTop: 2, fontSize: '0.68rem', padding: '1px 7px' }}>
                               {st.studentCode}
                             </span>
+                            {st.studentEmail ? (
+                              <div style={{ marginTop: 3, fontSize: '0.76rem', color: 'var(--text-muted)' }}>{st.studentEmail}</div>
+                            ) : null}
                           </div>
                         </div>
                       </td>
@@ -404,17 +420,17 @@ export function StudentsPage() {
       <Modal
         isOpen={modalOpen}
         title={editing ? `Edit ${editing.fullName}` : 'Enroll Student'}
-        subtitle="Link student identity, parent guardian, route stops, and emergency details."
+        subtitle="Add the student and guardian details first. Set up transport when you are ready."
         onClose={() => setModalOpen(false)}
       >
         {formError ? <ErrorState summaryRef={errorSummaryRef} title="Check student details" message={formError} /> : null}
-        {parentsQuery.isError || routesQuery.isError ? (
+        {(parentLinkOpen && parentsQuery.isError) || routesQuery.isError ? (
           <ErrorState
-            title="Parent or route options could not be loaded"
-            message={getApiErrorMessage(parentsQuery.error || routesQuery.error)}
+            title={routesQuery.isError ? 'Route options could not be loaded' : 'Parent accounts could not be loaded'}
+            message={getApiErrorMessage(routesQuery.error || parentsQuery.error)}
             onRetry={() => {
-              parentsQuery.refetch();
-              routesQuery.refetch();
+              if (routesQuery.isError) routesQuery.refetch();
+              if (parentLinkOpen && parentsQuery.isError) parentsQuery.refetch();
             }}
           />
         ) : null}
@@ -423,68 +439,132 @@ export function StudentsPage() {
             e.preventDefault();
             setFormError('');
             setFieldErrors({});
-            saveMutation.mutate(form);
+            const emergencyFields = Object.fromEntries(
+              Object.entries(form.emergencyContact).map(([key, value]) => [key, value.trim()])
+            );
+            const hasEmergencyDetails = Object.values(emergencyFields).some(Boolean);
+            saveMutation.mutate({
+              ...form,
+              grade: form.grade.trim(),
+              emergencyContact: hasEmergencyDetails ? emergencyFields : undefined
+            });
           }}
           style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: formError ? 16 : 0 }}
         >
-          <div className="grid-2">
+          <div className="form-section">
+            <h3 className="form-section__title">Student and guardian</h3>
+            <p className="form-section__description">Use the student ID and guardian mobile number the family will use when requesting access.</p>
             <Input
-              label="Full Name"
+              label="Student full name"
               required
               error={fieldErrors.fullName}
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
             />
             <Input
-              label="Student Code"
+              label="Student ID"
               required
               placeholder="STU-1005"
               error={fieldErrors.studentCode}
               value={form.studentCode}
               onChange={(e) => setForm({ ...form, studentCode: e.target.value.toUpperCase() })}
             />
+            <Input
+              label="Guardian mobile number"
+              required
+              type="tel"
+              inputMode="tel"
+              placeholder="98765 43210"
+              error={fieldErrors.guardianMobile}
+              value={form.guardianMobile}
+              onChange={(e) => setForm({ ...form, guardianMobile: e.target.value })}
+            />
+            <p style={{ margin: '-8px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>The parent should use this same mobile number when requesting access.</p>
+            <Input
+              label="Student email (optional)"
+              type="email"
+              placeholder="student@example.com"
+              error={fieldErrors.studentEmail}
+              value={form.studentEmail}
+              onChange={(e) => setForm({ ...form, studentEmail: e.target.value.trim().toLowerCase() })}
+            />
+            <p style={{ margin: '-8px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>Optional. The parent signs in with their own Google account.</p>
           </div>
-          <div className="grid-2">
+          <div className="form-section">
+            <h3 className="form-section__title">School and safety details</h3>
             <Input
               label="Grade"
-              required
               error={fieldErrors.grade}
               value={form.grade}
               onChange={(e) => setForm({ ...form, grade: e.target.value })}
             />
-            <Select
-              label="Parent Account (optional)"
-              error={fieldErrors.parentId}
-              value={form.parentId}
-              onChange={(e) => setForm({ ...form, parentId: e.target.value })}
-            >
-              <option value="">No parent linked yet</option>
-              {(parentsQuery.data || []).map((p) => (
-                <option key={p._id} value={p._id}>
-                  {p.name} ({p.email})
-                </option>
-              ))}
-            </Select>
           </div>
+          <details open={parentLinkOpen} onToggle={(event) => setParentLinkOpen(event.currentTarget.open)} className="form-section form-section--collapsible">
+            <summary><span><strong>Link a parent account (optional)</strong><small>Use this only if the parent already has an account</small></span></summary>
+            <div style={{ paddingTop: 16 }}>
+              <Select
+                label="Parent account"
+                error={fieldErrors.parentId}
+                value={form.parentId}
+                onChange={(e) => setForm({ ...form, parentId: e.target.value })}
+              >
+                <option value="">No parent linked yet</option>
+                {(parentsQuery.data || []).map((p) => (
+                  <option key={p._id} value={p._id}>
+                    {p.name} ({p.email})
+                  </option>
+                ))}
+              </Select>
+              {parentsQuery.isLoading ? <LoadingState rows={1} label="Loading parent accounts" /> : null}
+            </div>
+          </details>
           {!editing ? (
             <p style={{ margin: '-10px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>
               Parents can request access with Google using this student ID and the mobile number saved by the school.
             </p>
           ) : null}
-          <Select
-            label="Assigned Route"
-            value={form.routeId}
-            onChange={(e) =>
-              setForm({ ...form, routeId: e.target.value, pickupStopId: '', dropoffStopId: '' })
-            }
-          >
-            <option value="">No route assigned</option>
-            {(routesQuery.data || []).map((r) => (
-              <option key={r._id} value={r._id}>
-                {r.code} — {r.name}
-              </option>
-            ))}
-          </Select>
+          <details className="form-section form-section--collapsible">
+            <summary><span><strong>Emergency contact (optional)</strong><small>Add a separate contact if needed</small></span></summary>
+            <p style={{ margin: '12px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>Leave all fields blank to skip this section. If you add an emergency contact, complete all three fields.</p>
+            <div className="grid-2" style={{ paddingTop: 16 }}>
+              <Input
+                label="Emergency contact name"
+                value={form.emergencyContact.name}
+                onChange={(e) => setForm({ ...form, emergencyContact: { ...form.emergencyContact, name: e.target.value } })}
+              />
+              <Input
+                label="Emergency contact mobile"
+                type="tel"
+                inputMode="tel"
+                placeholder="98765 43210"
+                error={fieldErrors['emergencyContact.phone']}
+                value={form.emergencyContact.phone}
+                onChange={(e) => setForm({ ...form, emergencyContact: { ...form.emergencyContact, phone: e.target.value } })}
+              />
+              <Input
+                label="Relationship"
+                value={form.emergencyContact.relation}
+                onChange={(e) => setForm({ ...form, emergencyContact: { ...form.emergencyContact, relation: e.target.value } })}
+              />
+            </div>
+          </details>
+          <details open={transportSetupOpen} onToggle={(event) => setTransportSetupOpen(event.currentTarget.open)} className="form-section form-section--collapsible">
+            <summary><span><strong>Transport setup</strong><small>Route, stops, and custom pickup or drop-off points</small></span></summary>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 16 }}>
+              <Select
+                label="Assigned route"
+                value={form.routeId}
+                onChange={(e) =>
+                  setForm({ ...form, routeId: e.target.value, pickupStopId: '', dropoffStopId: '' })
+                }
+              >
+                <option value="">No route assigned</option>
+                {(routesQuery.data || []).map((r) => (
+                  <option key={r._id} value={r._id}>
+                    {r.code} — {r.name}
+                  </option>
+                ))}
+              </Select>
 
           {availableStops.length > 0 ? (
             <div className="grid-2">
@@ -513,7 +593,7 @@ export function StudentsPage() {
                 ))}
               </Select>
             </div>
-          ) : null}
+              ) : null}
 
           {nearestRoute ? (
             <div role="status" className="alert alert-info" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -526,9 +606,9 @@ export function StudentsPage() {
                 <Button type="button" size="sm" variant="secondary" onClick={() => setForm({ ...form, routeId: nearestRoute.route._id, pickupStopId: '', dropoffStopId: '' })}>Use suggestion</Button>
               ) : <Badge tone="green">Selected</Badge>}
             </div>
-          ) : null}
+              ) : null}
 
-          <div className="grid-2" style={{ alignItems: 'start' }}>
+          {transportSetupOpen ? <Suspense fallback={<LoadingState rows={2} label="Loading map tools" />}><div className="grid-2" style={{ alignItems: 'start' }}>
             <StudentLocationPicker
               label="Pickup location"
               value={form.pickupLocation}
@@ -539,43 +619,8 @@ export function StudentsPage() {
               value={form.dropoffLocation}
               onChange={(dropoffLocation) => setForm((current) => ({ ...current, dropoffLocation }))}
             />
-          </div>
+          </div></Suspense> : null}
 
-          <div className="grid-2">
-            <Input
-              label="Emergency Contact Name"
-              required
-              value={form.emergencyContact.name}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  emergencyContact: { ...form.emergencyContact, name: e.target.value }
-                })
-              }
-            />
-            <Input
-              label="Emergency Phone"
-              required
-              value={form.emergencyContact.phone}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  emergencyContact: { ...form.emergencyContact, phone: e.target.value }
-                })
-              }
-            />
-          </div>
-          <Input
-            label="Relation"
-            required
-            value={form.emergencyContact.relation}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                emergencyContact: { ...form.emergencyContact, relation: e.target.value }
-              })
-            }
-          />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
               Cancel
@@ -584,6 +629,8 @@ export function StudentsPage() {
               {editing ? 'Save Changes' : 'Enroll Student'}
             </Button>
           </div>
+          </div>
+          </details>
         </form>
       </Modal>
 

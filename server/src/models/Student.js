@@ -34,9 +34,21 @@ const studentSchema = new mongoose.Schema(
       trim: true,
       uppercase: true
     },
+    studentEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      maxlength: 254,
+      default: ''
+    },
+    guardianMobile: {
+      type: String,
+      required: [true, 'Guardian mobile number is required'],
+      trim: true,
+      maxlength: 30
+    },
     grade: {
       type: String,
-      required: [true, 'Grade is required'],
       trim: true,
       maxlength: 20
     },
@@ -63,7 +75,7 @@ const studentSchema = new mongoose.Schema(
     dropoffLocation: { type: studentLocationSchema, default: null },
     emergencyContact: {
       type: emergencyContactSchema,
-      required: true
+      default: undefined
     },
     isActive: {
       type: Boolean,

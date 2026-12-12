@@ -50,10 +50,10 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
   }
 
   const student = await Student.findOne({ studentCode: String(studentCode || '').trim().toUpperCase() })
-    .select('_id fullName studentCode emergencyContact parentId isActive')
+    .select('_id fullName studentCode guardianMobile emergencyContact parentId isActive')
     .lean();
   const submittedMobile = normalizeIndianMobile(phone);
-  const rosterMobile = normalizeIndianMobile(student?.emergencyContact?.phone);
+  const rosterMobile = normalizeIndianMobile(student?.guardianMobile || student?.emergencyContact?.phone);
   if (!student || student.isActive === false || !submittedMobile || submittedMobile !== rosterMobile) {
     throw new ApiError(400, 'STUDENT_RECORD_MISMATCH', 'The student ID and mobile number do not match the school record. Check both and try again.', {
       studentCode: ['Enter the student ID given by the school'],
@@ -69,7 +69,7 @@ export async function registerUser({ name, email, firebaseUid, phone, applicantT
     email,
     firebaseUid,
     role: 'parent',
-    phone: phone || student.emergencyContact?.phone || '',
+    phone: phone || student.guardianMobile || student.emergencyContact?.phone || '',
     isActive: true,
     approvalStatus: 'pending',
     accountType: applicantType,

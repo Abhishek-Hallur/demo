@@ -74,7 +74,7 @@ export async function listUsers(query) {
 
 export async function listAccountApprovals(status = 'pending') {
   const query = User.find({ role: { $in: ['parent', 'student'] } })
-    .populate('registrationStudentId', 'fullName studentCode grade emergencyContact');
+    .populate('registrationStudentId', 'fullName studentCode grade guardianMobile emergencyContact');
   const users = env.DATABASE_PROVIDER === 'firestore'
     ? (await query.lean())
       .filter((user) => ['school_parent', 'college_student'].includes(user.accountType) && user.approvalStatus === status)
@@ -84,7 +84,7 @@ export async function listAccountApprovals(status = 'pending') {
       accountType: { $in: ['school_parent', 'college_student'] },
       approvalStatus: status
     })
-      .populate('registrationStudentId', 'fullName studentCode grade emergencyContact')
+      .populate('registrationStudentId', 'fullName studentCode grade guardianMobile emergencyContact')
       .sort({ createdAt: 1 })
       .lean();
   return users.map(sanitizeUser);

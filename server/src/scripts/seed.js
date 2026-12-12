@@ -182,6 +182,7 @@ export async function runSeed({ silent = false } = {}) {
     {
       fullName: 'Aarohi Patil',
       studentCode: 'STU-1001',
+      guardianMobile: '+91 98765 43210',
       grade: 'Grade 4',
       parentId: parent1._id,
       routeId: routeNorth._id,
@@ -192,6 +193,7 @@ export async function runSeed({ silent = false } = {}) {
     {
       fullName: 'Vihaan Patil',
       studentCode: 'STU-1002',
+      guardianMobile: '+91 98765 43210',
       grade: 'Grade 2',
       parentId: parent1._id,
       routeId: routeNorth._id,
@@ -202,6 +204,7 @@ export async function runSeed({ silent = false } = {}) {
     {
       fullName: 'Sameer Shaikh',
       studentCode: 'STU-1003',
+      guardianMobile: '+91 98765 43211',
       grade: 'Grade 6',
       parentId: parent2._id,
       routeId: routeEast._id,
@@ -212,6 +215,7 @@ export async function runSeed({ silent = false } = {}) {
     {
       fullName: 'Ananya Deshmukh',
       studentCode: 'STU-1004',
+      guardianMobile: '+91 98765 43212',
       grade: 'Grade 5',
       parentId: parent3._id,
       routeId: routeWest._id,

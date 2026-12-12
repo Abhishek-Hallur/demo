@@ -272,7 +272,10 @@ export function RegisterPage() {
         </div>
       ) : <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Input label="Your full name" error={errors.name?.message} {...register('name')} />
-        <Input label="Email" type="email" disabled={googleAccount} error={errors.email?.message} {...register('email')} />
+        <Input label="Parent login email (Google)" type="email" readOnly error={errors.email?.message} {...register('email')} />
+        <p style={{ margin: '-6px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>
+          This is the parent's sign-in email. Any student email is separate and optional; you do not need the school to add this email first.
+        </p>
         <input type="hidden" {...register('applicantType')} value="school_parent" />
         <Input label="School student ID or roll number" placeholder="Enter the ID given by your school" autoCapitalize="characters" error={errors.studentCode?.message} {...register('studentCode')} />
         <Input label="Relationship to student" placeholder="Parent, guardian, etc." error={errors.relationshipToStudent?.message} {...register('relationshipToStudent')} />

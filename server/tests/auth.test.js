@@ -113,12 +113,34 @@ describe('Health & Auth API', () => {
       .send({
         fullName: 'Nisha Desai',
         studentCode: 'STU-9090',
-        grade: 'Grade 5',
-        emergencyContact: { name: 'Kavita Desai', phone: '9876543432', relation: 'Parent' }
+        studentEmail: ' NISHA.DESAI@SCHOOL.EXAMPLE ',
+        guardianMobile: '+91 98765 43432',
+        grade: ''
       });
 
     expect(enrolled.status, JSON.stringify(enrolled.body)).toBe(201);
     expect(enrolled.body.data.parentId).toBeNull();
+    expect(enrolled.body.data.studentEmail).toBe('nisha.desai@school.example');
+    expect(enrolled.body.data.guardianMobile).toBe('+91 98765 43432');
+
+    const updatedEmail = await request(app)
+      .patch(`/api/v1/students/${enrolled.body.data._id}`)
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
+      .send({ studentEmail: ' NISHA.UPDATED@SCHOOL.EXAMPLE ' });
+    expect(updatedEmail.status, JSON.stringify(updatedEmail.body)).toBe(200);
+    expect(updatedEmail.body.data.studentEmail).toBe('nisha.updated@school.example');
+
+    const invalidEmail = await request(app)
+      .post('/api/v1/students')
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
+      .send({
+        fullName: 'Invalid Email Student',
+        studentCode: 'STU-9091',
+        studentEmail: 'not-an-email',
+        guardianMobile: '9876543432'
+      });
+    expect(invalidEmail.status).toBe(400);
+    expect(invalidEmail.body.error.fields.studentEmail).toBeDefined();
 
     const signup = await request(app)
       .post('/api/v1/auth/register')
@@ -134,8 +156,16 @@ describe('Health & Auth API', () => {
       });
     expect(signup.status, JSON.stringify(signup.body)).toBe(201);
     expect(signup.body.data.user.approvalStatus).toBe('pending');
+    expect(signup.body.data.user.email).toBe('kavita@example.com');
     const adminNotice = await Notification.findOne({ recipientId: manager.body.data.user._id, title: 'New parent account request' }).lean();
     expect(adminNotice).toBeTruthy();
+    const approvalQueue = await request(app)
+      .get('/api/v1/users/approvals?status=pending')
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`);
+    expect(approvalQueue.status, JSON.stringify(approvalQueue.body)).toBe(200);
+    const pendingRequest = approvalQueue.body.data.find((user) => user._id === signup.body.data.user._id);
+    expect(pendingRequest.registrationStudentId.guardianMobile).toBe('+91 98765 43432');
+    expect(pendingRequest.consentAt).toBeTruthy();
 
     const approved = await request(app)
       .patch(`/api/v1/users/${signup.body.data.user._id}/approval`)
@@ -144,6 +174,8 @@ describe('Health & Auth API', () => {
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
 
     const savedStudent = await Student.findOne({ studentCode: 'STU-9090' }).lean();
+    expect(savedStudent.studentEmail).toBe('nisha.updated@school.example');
+    expect(savedStudent.guardianMobile).toBe('+91 98765 43432');
     expect(String(savedStudent.parentId)).toBe(String(signup.body.data.user._id));
 
     const overview = await request(app)
@@ -155,6 +187,8 @@ describe('Health & Auth API', () => {
 
   it('lets a parent register directly with Google and the student ID and mobile saved by the school', async () => {
     await runSeed({ silent: true });
+    // Older student documents only have the emergency-contact number.
+    await Student.updateOne({ studentCode: 'STU-1001' }, { $unset: { guardianMobile: 1 } });
     const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
     const parentEmail = 'parent.google@example.com';
     const routeList = await request(app).get('/api/v1/routes?limit=50')
@@ -164,7 +198,7 @@ describe('Health & Auth API', () => {
     const enrolled = await request(app)
       .post('/api/v1/students')
       .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
-      .send({ fullName: 'Anaya Kulkarni', studentCode: 'STU-9201', grade: 'Grade 4', routeId: assignedRouteId, emergencyContact: { name: 'Kavita Kulkarni', phone: '9876543432', relation: 'Parent' } });
+      .send({ fullName: 'Anaya Kulkarni', studentCode: 'STU-9201', guardianMobile: '9876543432', grade: 'Grade 4', routeId: assignedRouteId, emergencyContact: { name: 'Kavita Kulkarni', phone: '9876543432', relation: 'Parent' } });
     expect(enrolled.status, JSON.stringify(enrolled.body)).toBe(201);
 
     const signup = await request(app)

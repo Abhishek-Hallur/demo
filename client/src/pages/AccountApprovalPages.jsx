@@ -129,12 +129,15 @@ export function AccountApprovalsPage() {
               </div>
               <p style={{ margin: '8px 0', color: 'var(--text-secondary)' }}>{request.accountType === 'college_student' ? 'College student' : 'Parent / guardian'} · {request.relationshipToStudent || 'Relationship not provided'}</p>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 'var(--text-label)' }}>
-                <span>{request.email}</span><span>{request.phone}</span>
+                <span>Login email: {request.email}</span><span>Guardian mobile: {request.phone || 'not provided'}</span>
               </div>
               <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: 'var(--bg-low)' }}>
                 <strong>{student.fullName || 'Student record not found'}</strong>
                 <span style={{ color: 'var(--text-secondary)' }}> · ID {student.studentCode || request.registrationStudentCode} · {student.grade || 'Class not set'}</span>
-                <div style={{ marginTop: 4, color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>School mobile: {student.emergencyContact?.phone || 'not available'} · Consent date: {request.consentAt ? new Date(request.consentAt).toLocaleDateString('en-IN') : 'not available'}</div>
+                <div style={{ marginTop: 4, color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>
+                  Registered guardian mobile: {student.guardianMobile || student.emergencyContact?.phone || 'not available'}
+                  {' · '}{request.consentAt ? `Consent received ${new Date(request.consentAt).toLocaleDateString('en-IN')}` : 'Consent record not available'}
+                </div>
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 145 }}>
