@@ -46,7 +46,7 @@ Use the guide for your role. The school must create the student record before a 
 
 ### Before you start
 
-- You need an active school manager or admin account. The system owner must set up the first admin account; the public sign-up form is for parent/guardian or college student requests, not staff.
+- You need an active school manager or admin account. The system owner must set up the first admin account; the public sign-up form is for parent/guardian requests, not staff.
 - Keep each student's school ID, grade/class, guardian name, and the same mobile number the guardian will use to register.
 - Have the bus, route, stops, driver details, and trip times ready if transport will start immediately.
 
@@ -103,15 +103,15 @@ Use the guide for your role. The school must create the student record before a 
 
 - The school must first add the student to its SafeRoad roster. Ask the school office for the exact student ID/roll number it entered.
 - Use the same Indian mobile number given to the school (10 digits, with or without `+91`). The school checks this number against the student record.
-- Use the same Google email the school saved on the student's record, or use an email address you can access plus the school ID and mobile number.
+- Use a Google account you can access, plus the exact school ID and mobile number saved by the school. The school does not need to save your email first.
 - A parent/guardian must agree to the school checking the ID and linking the account. The school must approve the request before bus details are shown.
 
 ### Request a parent account
 
 1. Open the SafeRoad school website and choose **Create an account**. If you are already on the sign-in page, choose **Create an account** there.
-2. If the school saved your Google email on the student's record, choose **Continue with Google**. You do not need to enter the school ID or mobile number on this path. Otherwise, fill in the email sign-up fields and make a password with at least 8 characters, a capital letter, a small letter, and a number.
-3. Set **I am registering as** to **Parent or guardian**.
-4. Enter your name and relationship to the student. If you chose Google and the school saved this email, SafeRoad matches your verified address to the roster. If you used email and password, enter the exact **School student ID or roll number** and same mobile number saved by the school.
+2. Choose **Continue with Google** and select the Google account you want to use. You do not need the school to save your email first.
+3. Enter the school student ID/roll number and the same mobile number saved by the school.
+4. Enter your name and relationship to the student. SafeRoad checks the student ID and mobile number against the school record.
 5. Read and tick the consent box.
 6. Choose **Send request**.
    - **You should see:** **Waiting for school approval** and a **Pending** status. This means the request was sent; it does not mean the account has been approved yet.
@@ -129,8 +129,8 @@ Use the guide for your role. The school must create the student record before a 
 
 The most likely reason is that the school has not added the student to SafeRoad yet, or the ID/mobile number in the request is different from the school record. A parent cannot create the school's student roster record.
 
-1. Check that the school has enrolled the student in SafeRoad. Ask staff whether they saved the Google email on the student's record.
-2. If using email and password, enter the same ID and mobile number you gave the school. Try the number with 10 digits; adding `+91` is also accepted. If using Google, choose the same Google account the school saved.
+1. Check that the school has enrolled the student in SafeRoad and ask staff to confirm the student ID and guardian mobile number. The school does not need to add your email.
+2. Choose the Google account you used for your request, then enter the same ID and mobile number you gave the school. Try the number with 10 digits; adding `+91` is also accepted.
 3. If the form says the ID and mobile do not match, contact the school office. Ask staff to check the student's ID and the emergency contact mobile in the roster. After they correct it, submit the request again.
 4. If you see **Email is already registered**, go to **Sign in** and choose **Forgot password?**. Use the same Google account if you originally registered with Google.
 5. If the status is **Pending**, do not create another account. Ask the school to open **Sign-up requests** and review your request.

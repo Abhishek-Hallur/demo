@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { applyApiErrorsToForm } from '../api/client.js';
 import { Button } from '../components/Button.jsx';
-import { Input, Select } from '../components/FormFields.jsx';
+import { Input } from '../components/FormFields.jsx';
 import { getHomeRouteForRole } from '../components/ProtectedRoute.jsx';
 import { ErrorState, SuccessBanner } from '../components/StateBlocks.jsx';
 import { ThemeToggle } from '../components/ThemeToggle.jsx';
@@ -22,21 +22,14 @@ const loginSchema = z.object({
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Enter a valid email address'),
-  phone: z.string().trim().regex(/^(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}$/, 'Enter a 10-digit Indian mobile number').or(z.literal('')).optional(),
-  applicantType: z.enum(['school_parent', 'college_student']),
-  studentCode: z.string().trim().max(24).optional().default(''),
+  phone: z.string().trim().regex(/^(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}$/, 'Enter a 10-digit Indian mobile number'),
+  applicantType: z.enum(['school_parent']),
+  studentCode: z.string().trim().min(2, 'Enter the student ID given by the school').max(24),
   relationshipToStudent: z.string().trim().optional(),
   consent: z.literal(true, { errorMap: () => ({ message: 'Consent is required to continue' }) }),
   authProvider: z.enum(['password', 'google']).default('password'),
   password: z.string().optional()
 }).superRefine((data, ctx) => {
-  const emailMatchedGoogleParent = data.authProvider === 'google' && data.applicantType === 'school_parent' && !data.studentCode;
-  if (!emailMatchedGoogleParent && !data.studentCode) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['studentCode'], message: 'Enter the school or college-issued ID' });
-  }
-  if (!emailMatchedGoogleParent && !data.phone) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['phone'], message: 'Enter the same mobile number saved by the school' });
-  }
   if (data.authProvider !== 'google') {
     if ((data.password || '').length < 8) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Minimum 8 characters' });
     else if (!/[A-Z]/.test(data.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Include at least one uppercase letter' });
@@ -142,7 +135,7 @@ export function LoginPage() {
       navigate(getHomeRouteForRole(user.role, user.approvalStatus), { replace: true });
     } catch (err) {
       setServerError(err?.response?.status === 404
-        ? 'This email is not linked yet. If the school saved it on your child’s record, choose Create an account and continue with Google. Otherwise ask the school to add your email first.'
+        ? 'This email is not linked yet. Choose Create an account, continue with Google, and enter the student ID and mobile number saved by the school.'
         : getAuthErrorMessage(err));
       if (err?.code === 'auth/account-exists-with-different-credential' && err.customData?.email) {
         setValue('email', err.customData.email);
@@ -217,7 +210,6 @@ export function RegisterPage() {
     handleSubmit,
     setError,
     setValue,
-    watch,
     formState: { errors, isSubmitting }
   } = useForm({
     resolver: zodResolver(registerSchema),
@@ -233,9 +225,6 @@ export function RegisterPage() {
       password: ''
     }
   });
-  const applicantType = watch('applicantType');
-  const isCollegeStudent = applicantType === 'college_student';
-  const isGoogleParentSignup = googleAccount && applicantType === 'school_parent';
 
   async function onSubmit(values) {
     setServerError('');
@@ -273,7 +262,7 @@ export function RegisterPage() {
   }
 
   return (
-    <MinimalAuthShell title={isCollegeStudent ? 'Create a student account' : 'Create a parent account'} subtitle="Use the Google email saved by the school, or enter the student ID and mobile number saved by the school. Staff must approve your request.">
+    <MinimalAuthShell title="Create a parent account" subtitle="Continue with Google, then enter the student ID and mobile number saved by the school. Staff must approve your request.">
       {serverError ? (
         <div style={{ marginBottom: 14 }}>
           <ErrorState title="Could not create account" message={serverError} />
@@ -295,30 +284,11 @@ export function RegisterPage() {
       <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Input label="Your full name" error={errors.name?.message} {...register('name')} />
         <Input label="Email" type="email" disabled={googleAccount} error={errors.email?.message} {...register('email')} />
-        <Select label="I am registering as" error={errors.applicantType?.message} {...register('applicantType')}>
-          <option value="school_parent">Parent or guardian</option>
-          <option value="college_student">College student</option>
-        </Select>
-        {isGoogleParentSignup ? (
-          <div role="status" className="alert alert-info">
-            The school will match this verified Google email with the parent email saved on your child’s record. You will still need school approval.
-          </div>
-        ) : (
-          <Input
-            label={isCollegeStudent ? 'College student ID or roll number' : 'School student ID or roll number'}
-            placeholder={isCollegeStudent ? 'Enter the ID given by your college' : 'Enter the ID given by your school'}
-            autoCapitalize="characters"
-            error={errors.studentCode?.message}
-            {...register('studentCode')}
-          />
-        )}
-        {!isCollegeStudent ? (
-          <Input label="Relationship to student" placeholder="Parent, guardian, etc." error={errors.relationshipToStudent?.message} {...register('relationshipToStudent')} />
-        ) : null}
-        {!isGoogleParentSignup ? <>
-          <Input label={isCollegeStudent ? 'Mobile number saved by the college' : 'Mobile number saved by the school'} type="tel" inputMode="tel" placeholder="98765 43210" error={errors.phone?.message} {...register('phone')} />
-          <p style={{ margin: '-6px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>Enter the same 10-digit mobile number you gave the {isCollegeStudent ? 'college' : 'school'} (+91).</p>
-        </> : null}
+        <input type="hidden" {...register('applicantType')} value="school_parent" />
+        <Input label="School student ID or roll number" placeholder="Enter the ID given by your school" autoCapitalize="characters" error={errors.studentCode?.message} {...register('studentCode')} />
+        <Input label="Relationship to student" placeholder="Parent, guardian, etc." error={errors.relationshipToStudent?.message} {...register('relationshipToStudent')} />
+        <Input label="Mobile number saved by the school" type="tel" inputMode="tel" placeholder="98765 43210" error={errors.phone?.message} {...register('phone')} />
+        <p style={{ margin: '-6px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>Enter the same 10-digit mobile number you gave the school (+91).</p>
         {!googleAccount ? <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Input label="Password" type="password" error={errors.password?.message} {...register('password')} />
           <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-muted)', lineHeight: 1.35 }}>
@@ -328,7 +298,7 @@ export function RegisterPage() {
         <div>
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, color: 'var(--text-secondary)', fontSize: 'var(--text-label)', lineHeight: 1.45 }}>
             <input type="checkbox" style={{ marginTop: 3 }} aria-describedby={errors.consent ? 'consent-error' : undefined} {...register('consent')} />
-            <span>{isCollegeStudent ? 'I agree that the college can check my student ID and link this account to my bus record.' : 'I am this student’s parent or guardian. I agree that the school can check the student ID and link this account to the bus record.'}</span>
+            <span>I am this student’s parent or guardian. I agree that the school can check the student ID and link this account to the bus record.</span>
           </label>
           {errors.consent ? <span id="consent-error" className="field-error" role="alert">{errors.consent.message}</span> : null}
         </div>

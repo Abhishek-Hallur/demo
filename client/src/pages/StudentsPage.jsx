@@ -28,7 +28,6 @@ const EMPTY_FORM = {
   fullName: '',
   studentCode: '',
   grade: 'Grade 4',
-  guardianEmail: '',
   parentId: '',
   routeId: '',
   pickupStopId: '',
@@ -154,7 +153,6 @@ export function StudentsPage() {
       fullName: student.fullName,
       studentCode: student.studentCode,
       grade: student.grade,
-      guardianEmail: student.guardianEmail || '',
       parentId: student.parentId?._id || '',
       routeId: student.routeId?._id || '',
       pickupStopId: student.pickupStopId || '',
@@ -468,17 +466,9 @@ export function StudentsPage() {
               ))}
             </Select>
           </div>
-          <Input
-            label="Parent/guardian Google email (optional)"
-            type="email"
-            placeholder="parent@example.com"
-            error={fieldErrors.guardianEmail}
-            value={form.guardianEmail}
-            onChange={(e) => setForm({ ...form, guardianEmail: e.target.value.trim().toLowerCase() })}
-          />
           {!editing ? (
             <p style={{ margin: '-10px 0 0', color: 'var(--text-muted)', fontSize: 'var(--text-caption)' }}>
-              Add the email the parent will use with Google. They can request access with that email and consent; otherwise they can use the student ID and school-saved mobile number.
+              Parents can request access with Google using this student ID and the mobile number saved by the school.
             </p>
           ) : null}
           <Select

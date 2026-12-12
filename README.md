@@ -8,7 +8,7 @@ SafeRoad uses Firebase Authentication for email/password and Google sign-in. The
 2. In the same **Sign-in method** page, turn on **Google** to show the Google sign-in option.
 3. Create a Firebase web app and copy its API key, Auth domain, Project ID, and App ID into `client/.env` using the names shown in `client/.env.example`.
 4. Create a Firebase Admin service account for the same Firebase project. Put its Project ID, service account email, and private key in the server environment using the names in `server/.env.example`. Keep the private key in a secret environment setting; do not commit it.
-5. Restart the client and server. Existing SafeRoad accounts are linked the first time the user signs in with their old SafeRoad email and password. A verified Google email can also link to the matching SafeRoad school record. New sign-ups still wait for school approval.
+5. Restart the client and server. Existing SafeRoad accounts are linked the first time the user signs in with their old SafeRoad email and password. Parents can register directly with Google using the student ID and mobile number saved by the school. New requests wait for school approval.
 
 Firebase reset links are sent by Firebase. Add your deployed website domain to Firebase's authorized domains so the links work after deployment.
 
@@ -30,7 +30,7 @@ See [USER_GUIDE.md](./USER_GUIDE.md) for printable steps for drivers, school sta
 - **Drivers:** See your route and student pickup points, record check-in/boarding/drop-off, view live trip counts, and report a problem. Before a scheduled trip starts, drivers may add or remove students from that trip list; school student records remain managed by the school.
 - **School managers:** Manage buses, routes, students, trips, and account requests.
 - **School admins:** Manage staff accounts and school settings.
-- **New parent accounts:** A school can save the parent's Google email on the student record. The parent can request access with that Google email and consent, then school staff approve the link. Or the parent can use the student ID and school-saved mobile number. Bus details stay hidden until approval.
+- **New parent accounts:** Parents register directly with Google, then enter the student ID and mobile number saved by the school. Staff approve the request before bus details are shown.
 
 Your school's buses, routes, student records, and accounts are stored in its Firestore database. SafeRoad does not show demo accounts on the sign-in page.
 

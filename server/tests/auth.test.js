@@ -153,7 +153,7 @@ describe('Health & Auth API', () => {
     expect(overview.body.data.children.map((entry) => entry.student.fullName)).toContain('Nisha Desai');
   });
 
-  it('lets a pre-listed parent request access with only their verified Google email and links all listed children after approval', async () => {
+  it('lets a parent register directly with Google and the student ID and mobile saved by the school', async () => {
     await runSeed({ silent: true });
     const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
     const parentEmail = 'parent.google@example.com';
@@ -161,65 +161,36 @@ describe('Health & Auth API', () => {
       .set('Authorization', `Bearer ${manager.body.data.accessToken}`);
     expect(routeList.status).toBe(200);
     const assignedRouteId = routeList.body.data[0]._id;
-    const roster = [
-      { fullName: 'Anaya Kulkarni', studentCode: 'STU-9201' },
-      { fullName: 'Rohan Kulkarni', studentCode: 'STU-9202' }
-    ];
-    for (const entry of roster) {
-      const enrolled = await request(app)
-        .post('/api/v1/students')
-        .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
-        .send({
-          ...entry,
-          grade: 'Grade 4',
-          routeId: assignedRouteId,
-          guardianEmail: parentEmail,
-          emergencyContact: { name: 'Kavita Kulkarni', phone: '9876543432', relation: 'Parent' }
-        });
-      expect(enrolled.status, JSON.stringify(enrolled.body)).toBe(201);
-    }
-
-    const wrongEmail = 'not-listed@example.com';
-    const blocked = await request(app)
-      .post('/api/v1/auth/register')
-      .set('Authorization', `Bearer ${googleFirebaseTestToken(wrongEmail)}`)
-      .send({ name: 'Other Guardian', email: wrongEmail, applicantType: 'school_parent', relationshipToStudent: 'Parent', consent: true });
-    expect(blocked.status).toBe(400);
-    expect(blocked.body.error.code).toBe('PARENT_EMAIL_NOT_ON_ROSTER');
+    const enrolled = await request(app)
+      .post('/api/v1/students')
+      .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
+      .send({ fullName: 'Anaya Kulkarni', studentCode: 'STU-9201', grade: 'Grade 4', routeId: assignedRouteId, emergencyContact: { name: 'Kavita Kulkarni', phone: '9876543432', relation: 'Parent' } });
+    expect(enrolled.status, JSON.stringify(enrolled.body)).toBe(201);
 
     const signup = await request(app)
       .post('/api/v1/auth/register')
       .set('Authorization', `Bearer ${googleFirebaseTestToken(parentEmail)}`)
-      .send({
-        name: 'Kavita Kulkarni',
-        email: parentEmail,
-        phone: '',
-        applicantType: 'school_parent',
-        studentCode: '',
-        relationshipToStudent: 'Mother',
-        consent: true
-      });
+      .send({ name: 'Kavita Kulkarni', email: parentEmail, phone: '9876543432', applicantType: 'school_parent', studentCode: 'STU-9201', relationshipToStudent: 'Mother', consent: true });
     expect(signup.status, JSON.stringify(signup.body)).toBe(201);
     expect(signup.body.data.user.approvalStatus).toBe('pending');
+    const adminNotice = await Notification.findOne({ recipientId: manager.body.data.user._id, title: 'New parent account request' }).lean();
+    expect(adminNotice).toBeTruthy();
 
     const approved = await request(app)
       .patch(`/api/v1/users/${signup.body.data.user._id}/approval`)
       .set('Authorization', `Bearer ${manager.body.data.accessToken}`)
       .send({ status: 'approved' });
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
-
-    const savedStudents = await Student.find({ guardianEmail: parentEmail }).lean();
-    expect(savedStudents).toHaveLength(2);
-    expect(savedStudents.every((item) => item.linkedAccountIds.some((id) => String(id) === String(signup.body.data.user._id)))).toBe(true);
+    const savedStudent = await Student.findOne({ studentCode: 'STU-9201' }).lean();
+    expect(String(savedStudent.parentId)).toBe(String(signup.body.data.user._id));
 
     const previousProvider = env.DATABASE_PROVIDER;
     env.DATABASE_PROVIDER = 'firestore';
     try {
-      const overview = await request(app)
-        .get('/api/v1/parent/overview')
+      const overview = await request(app).get('/api/v1/parent/overview')
         .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
       expect(overview.status, JSON.stringify(overview.body)).toBe(200);
-      expect(overview.body.data.children.map((entry) => entry.student.fullName).sort()).toEqual(['Anaya Kulkarni', 'Rohan Kulkarni']);
+      expect(overview.body.data.children.map((entry) => entry.student.fullName)).toContain('Anaya Kulkarni');
       const routes = await request(app).get('/api/v1/routes?limit=50')
         .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
       expect(routes.status, JSON.stringify(routes.body)).toBe(200);
@@ -235,7 +206,6 @@ describe('Health & Auth API', () => {
       env.DATABASE_PROVIDER = previousProvider;
     }
   });
-
   it('loads admin parent and approval lists without Firestore composite sort indexes', async () => {
     await runSeed({ silent: true });
     const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
@@ -288,24 +258,12 @@ describe('Health & Auth API', () => {
     expect(suspended.body.data.approvalStatus).toBe('suspended');
   });
 
-  it('registers college applicants as students and only enables their linked transport record after staff approval', async () => {
-    await runSeed({ silent: true });
-    const signup = await request(app).post('/api/v1/auth/register').set('Authorization', `Bearer ${firebaseTestToken('college@example.com')}`).send({
-      name: 'Aarohi Patil', email: 'college@example.com', phone: '9876543210',
-      applicantType: 'college_student', studentCode: 'STU-1001', consent: true
-    });
-    expect(signup.status).toBe(201);
-    expect(signup.body.data.user.role).toBe('student');
-    expect(signup.body.data.user.approvalStatus).toBe('pending');
-    const manager = await loginWithFirebase(request, app, 'manager@saferoad.edu');
-    const decision = await request(app).patch(`/api/v1/users/${signup.body.data.user._id}/approval`)
-      .set('Authorization', `Bearer ${manager.body.data.accessToken}`).send({ status: 'approved' });
-    expect(decision.status).toBe(200);
-    const overview = await request(app).get('/api/v1/parent/overview').set('Authorization', `Bearer ${signup.body.data.accessToken}`);
-    expect(overview.status).toBe(200);
-    expect(overview.body.data.children).toHaveLength(1);
+  it('rejects college self-registration because SafeRoad accounts are for school parents', async () => {
+    const signup = await request(app).post('/api/v1/auth/register')
+      .set('Authorization', `Bearer ${firebaseTestToken('college@example.com')}`)
+      .send({ name: 'Aarohi Patil', email: 'college@example.com', phone: '9876543210', applicantType: 'college_student', studentCode: 'STU-1001', consent: true });
+    expect(signup.status).toBe(400);
   });
-
   it('creates a Firebase-linked session, refreshes it, and removes legacy password endpoints', async () => {
     await runSeed({ silent: true });
 

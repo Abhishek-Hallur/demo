@@ -24,7 +24,6 @@ export const createStudentSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   studentCode: z.string().trim().toUpperCase().min(2).max(24),
   grade: z.string().trim().min(1).max(20),
-  guardianEmail: z.union([z.string().trim().email().toLowerCase(), z.literal('')]).optional().default(''),
   parentId: optionalId,
   routeId: optionalId,
   pickupStopId: optionalId,

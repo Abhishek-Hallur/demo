@@ -103,21 +103,13 @@ export async function updateAccountApproval(id, status, reviewerId) {
   }
 
   if (status === 'approved') {
-    const linkedStudents = applicant.role === 'parent' && applicant.email
-      ? (await Student.find({ guardianEmail: String(applicant.email).toLowerCase() }).select('_id parentId isActive').lean())
-        .filter((candidate) => candidate.isActive !== false)
-      : [];
-    const studentsToLink = new Map([[String(student._id), student]]);
-    for (const linked of linkedStudents) studentsToLink.set(String(linked._id), linked);
-    for (const linkedStudent of studentsToLink.values()) {
-      if (applicant.role === 'parent' && !linkedStudent.parentId) {
-        await Student.updateOne(
-          { _id: linkedStudent._id, parentId: null },
-          { $set: { parentId: applicant._id } }
-        );
-      }
-      await Student.updateOne({ _id: linkedStudent._id }, { $addToSet: { linkedAccountIds: applicant._id } });
+    if (applicant.role === 'parent' && !student.parentId) {
+      await Student.updateOne(
+        { _id: student._id, parentId: null },
+        { $set: { parentId: applicant._id } }
+      );
     }
+    await Student.updateOne({ _id: student._id }, { $addToSet: { linkedAccountIds: applicant._id } });
   } else if (applicant.approvalStatus === 'approved' && student) {
     const linkedStudents = await Student.find({ linkedAccountIds: applicant._id }).select('_id parentId').lean();
     const studentsToUnlink = new Map([[String(student._id), student], ...linkedStudents.map((item) => [String(item._id), item])]);
