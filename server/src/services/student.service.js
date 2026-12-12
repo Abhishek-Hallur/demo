@@ -2,6 +2,7 @@ import { Bus } from '../models/Bus.js';
 import { Route } from '../models/Route.js';
 import { Student } from '../models/Student.js';
 import { Trip } from '../models/Trip.js';
+import { queryTrips } from './trip-query.service.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
@@ -126,12 +127,13 @@ export async function getParentOverview(parentId) {
           .lean()
       : [],
     routeIds.length
-      ? Trip.find({
-          routeId: { $in: routeIds },
-          status: { $in: ['in_progress', 'delayed', 'scheduled', 'completed'] }
-        })
-          .sort({ updatedAt: -1 })
-          .lean()
+      ? queryTrips(
+          {
+            routeId: { $in: routeIds },
+            status: { $in: ['in_progress', 'delayed', 'scheduled', 'completed'] }
+          },
+          { sort: { updatedAt: -1 } }
+        ).then(({ items }) => items)
       : []
   ]);
 

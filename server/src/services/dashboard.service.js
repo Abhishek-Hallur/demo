@@ -3,6 +3,7 @@ import { Incident } from '../models/Incident.js';
 import { Student } from '../models/Student.js';
 import { Trip } from '../models/Trip.js';
 import { Route } from '../models/Route.js';
+import { queryTrips } from './trip-query.service.js';
 
 export const BUS_GPS_IDLE_TIMEOUT_MS = 120_000;
 
@@ -85,13 +86,18 @@ export async function getDashboardSummary(user) {
     Trip.countDocuments({ ...tripFilter, status: 'completed' }),
     Trip.countDocuments({ ...tripFilter, status: 'delayed' }),
     Incident.countDocuments({ status: { $in: ['open', 'investigating'] } }),
-    Trip.find({ ...tripFilter, status: { $in: ['in_progress', 'delayed', 'scheduled'] } })
-      .populate('busId', 'busNumber plateNumber status currentLocation')
-      .populate('routeId', 'name code direction estimatedDurationMinutes stops')
-      .populate('driverId', 'name phone')
-      .sort({ updatedAt: -1 })
-      .limit(6)
-      .lean(),
+    queryTrips(
+      { ...tripFilter, status: { $in: ['in_progress', 'delayed', 'scheduled'] } },
+      {
+        sort: { updatedAt: -1 },
+        limit: 6,
+        populate: [
+          { path: 'busId', select: 'busNumber plateNumber status currentLocation' },
+          { path: 'routeId', select: 'name code direction estimatedDurationMinutes stops' },
+          { path: 'driverId', select: 'name phone' }
+        ]
+      }
+    ).then(({ items }) => items),
     Incident.find(isDriver ? { reportedBy: user._id } : {})
       .populate('busId', 'busNumber')
       .populate('reportedBy', 'name role')
@@ -161,19 +167,22 @@ export async function getLiveTrackingData(user) {
     tripFilter = { ...tripFilter, driverId: user._id };
   }
 
-  const [buses, activeTrips] = await Promise.all([
+  const [buses, tripResult] = await Promise.all([
     Bus.find(busFilter)
       .populate('driverId', 'name phone')
       .populate('assignedRouteId')
       .sort({ busNumber: 1 })
       .lean(),
-    Trip.find(tripFilter)
-      .populate('busId', 'busNumber plateNumber currentLocation')
-      .populate('routeId')
-      .populate('driverId', 'name phone')
-      .sort({ updatedAt: -1 })
-      .lean()
+    queryTrips(tripFilter, {
+      sort: { updatedAt: -1 },
+      populate: [
+        { path: 'busId', select: 'busNumber plateNumber currentLocation' },
+        { path: 'routeId' },
+        { path: 'driverId', select: 'name phone' }
+      ]
+    })
   ]);
+  const activeTrips = tripResult.items;
 
   const now = Date.now();
   return {

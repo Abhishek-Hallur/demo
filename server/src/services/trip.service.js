@@ -6,6 +6,7 @@ import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
 import { createNotificationsForUsers } from './notification.service.js';
+import { queryTrips } from './trip-query.service.js';
 
 function studentAccountRecipients(students) {
   return students.flatMap((student) => [student.parentId, ...(student.linkedAccountIds || [])]);
@@ -91,17 +92,16 @@ export async function listTrips(user, query) {
   };
   const sort = sortMap[query.sort] || { scheduledStartAt: -1 };
 
-  const [items, total] = await Promise.all([
-    Trip.find(filter)
-      .populate('busId', 'busNumber plateNumber capacity status currentLocation')
-      .populate('routeId', 'name code direction estimatedDurationMinutes stops')
-      .populate('driverId', 'name email phone')
-      .sort(sort)
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-    Trip.countDocuments(filter)
-  ]);
+  const { items, total } = await queryTrips(filter, {
+    sort,
+    skip,
+    limit,
+    populate: [
+      { path: 'busId', select: 'busNumber plateNumber capacity status currentLocation' },
+      { path: 'routeId', select: 'name code direction estimatedDurationMinutes stops' },
+      { path: 'driverId', select: 'name email phone' }
+    ]
+  });
 
   return {
     items,
